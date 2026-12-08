@@ -43,3 +43,7 @@ test("approval state remains draft and no external action is executed", () => {
   assert.match(source, /requires_owner_approval:true/);
   assert.doesNotMatch(migration, /http|net\.|pg_net|send\(/i);
 });
+
+test("nullable plan cost is narrowed before Number.isFinite", () => {
+  assert.match(source, /const safeCost = cost !== null && Number\.isFinite\(cost\) && cost >= 0 \? cost : null;/);
+});
