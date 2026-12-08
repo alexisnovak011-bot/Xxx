@@ -1,4 +1,4 @@
-name: Google token refresh locks proposal v3
+name: Google token refresh locks proposal v4
 
 on:
   push:
@@ -27,3 +27,7 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/calendar-diagnostics-sanitization.test.mjs tests/google-token-refresh-locks.test.mjs tests/gmail-sync-membership-guard.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/jarvis-calendar/index.ts supabase/functions/jarvis-gmail-sync/index.ts
