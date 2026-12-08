@@ -1,4 +1,4 @@
-name: Gmail candidates membership-lock proposal v2
+name: Gmail candidates membership-lock proposal v3
 on:
   push:
     branches:
