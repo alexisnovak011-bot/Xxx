@@ -41,25 +41,6 @@ function database() {
   return db ??= postgres(url, { max: 2, idle_timeout: 20, connect_timeout: 10 });
 }
 
-async function reserveCredit() {
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/reserve_provider_credit`, {
-    method: "POST",
-    headers: {
-      apikey: SERVICE_KEY,
-      Authorization: `Bearer ${SERVICE_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      p_provider: "tavily",
-      p_month_start: new Date().toISOString().slice(0, 7) + "-01",
-      p_limit: MONTHLY_LOCAL_LIMIT,
-    }),
-  });
-  const raw = await response.text();
-  if (!response.ok) throw new Error(`Quota reservation failed (${response.status}): ${raw.slice(0, 300)}`);
-  return raw.trim() === "true" || raw.trim() === '"true"';
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -135,13 +116,42 @@ Deno.serve(async (req: Request) => {
       }, 202);
     }
 
-    const reserved = await reserveCredit();
-    if (!reserved) {
-      await adminRest(`business_research_runs?id=eq.${encodeURIComponent(runId)}`, "PATCH", {
-        status: "failed",
-        error_message: "Достигнут внутренний месячный лимит бесплатных поисковых запросов; новые запросы остановлены.",
-        completed_at: new Date().toISOString(),
-      });
+    const quota: any = await database().begin(async (tx: any) => {
+      const memberships = await tx.unsafe(
+        "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid and role in ('owner','admin','member') for share",
+        [user.id, workspaceId]
+      );
+      if (!memberships.length) {
+        await tx.unsafe(
+          "update public.business_research_runs set status='cancelled',error_message='workspace_access_revoked',completed_at=now() where id=$1::uuid and status='running'",
+          [runId]
+        );
+        return { error: "membership" };
+      }
+
+      const activeRuns = await tx.unsafe(
+        "select id from public.business_research_runs where id=$1::uuid and workspace_id=$2::uuid and requested_by=$3::uuid and status='running' for update",
+        [runId, workspaceId, user.id]
+      );
+      if (!activeRuns.length) return { error: "run" };
+
+      const monthStart = new Date().toISOString().slice(0, 7) + "-01";
+      const creditRows = await tx.unsafe(
+        "select private.reserve_provider_credit('tavily',$1::date,$2::integer) as reserved",
+        [monthStart, MONTHLY_LOCAL_LIMIT]
+      );
+      const reserved = creditRows[0]?.reserved === true;
+      if (!reserved) {
+        await tx.unsafe(
+          "update public.business_research_runs set status='failed',error_message='monthly_provider_quota_exhausted',completed_at=now() where id=$1::uuid",
+          [runId]
+        );
+      }
+      return { reserved };
+    });
+    if (quota.error === "membership") return json({ error: "Нет доступа к этому бизнес-пространству." }, 403);
+    if (quota.error === "run") return json({ error: "Запуск исследования больше не активен." }, 409);
+    if (!quota.reserved) {
       return json({ ok: false, status: "quota_exhausted", run_id: runId, message: "Месячный лимит поиска достигнут. Запрос остановлен без оплаты." }, 429);
     }
 
@@ -197,15 +207,46 @@ Deno.serve(async (req: Request) => {
       }];
     });
 
-    if (evidence.length) {
-      await adminRest("business_research_evidence", "POST", evidence, "return=minimal");
-    }
-    await adminRest(`business_research_runs?id=eq.${encodeURIComponent(runId)}`, "PATCH", {
-      status: "completed",
-      result_count: evidence.length,
-      completed_at: new Date().toISOString(),
-      error_message: null,
+    const persisted: any = await database().begin(async (tx: any) => {
+      const memberships = await tx.unsafe(
+        "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid and role in ('owner','admin','member') for share",
+        [user.id, workspaceId]
+      );
+      if (!memberships.length) {
+        await tx.unsafe(
+          "update public.business_research_runs set status='cancelled',error_message='workspace_access_revoked',completed_at=now() where id=$1::uuid and status='running'",
+          [runId]
+        );
+        return { error: "membership" };
+      }
+
+      const activeRuns = await tx.unsafe(
+        "select id from public.business_research_runs where id=$1::uuid and workspace_id=$2::uuid and requested_by=$3::uuid and status='running' for update",
+        [runId, workspaceId, user.id]
+      );
+      if (!activeRuns.length) return { error: "run" };
+
+      if (evidence.length) {
+        await tx.unsafe(
+          `insert into public.business_research_evidence
+            (workspace_id,project_id,run_id,created_by,evidence_type,entity_type,source_url,source_title,source_publisher,published_at,retrieved_at,claim,excerpt,verification_status,metadata)
+           select workspace_id,project_id,run_id,created_by,evidence_type,entity_type,source_url,source_title,source_publisher,published_at,retrieved_at,claim,excerpt,verification_status,metadata
+           from jsonb_to_recordset($1::jsonb) as e(
+             workspace_id uuid,project_id uuid,run_id uuid,created_by uuid,evidence_type text,entity_type text,
+             source_url text,source_title text,source_publisher text,published_at timestamptz,retrieved_at timestamptz,
+             claim text,excerpt text,verification_status text,metadata jsonb
+           )`,
+          [evidence]
+        );
+      }
+      await tx.unsafe(
+        "update public.business_research_runs set status='completed',result_count=$2::integer,completed_at=now(),error_message=null where id=$1::uuid",
+        [runId, evidence.length]
+      );
+      return { saved: true };
     });
+    if (persisted.error === "membership") return json({ error: "Доступ к бизнес-пространству отозван; результаты не сохранены." }, 403);
+    if (persisted.error === "run") return json({ error: "Запуск исследования больше не активен; результаты не сохранены." }, 409);
 
     return json({
       ok: true,
