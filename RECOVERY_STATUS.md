@@ -4,13 +4,13 @@ Snapshot date: 2026-12-08
 
 ## Live infrastructure
 - Supabase project: `lyjmpimrdxcowqzflpbt`; status at verification: `ACTIVE_HEALTHY`.
-- Render static site: `https://business-jarvis-dc4l.onrender.com`; latest deployment status: `LIVE`.
-- Render production tracks GitHub `main` only.
-- This recovery branch is `recovery/supabase-source-snapshot`; it is not connected to the Render production deploy.
+- Render static site: `https://business-jarvis-dc4l.onrender.com`.
+- Confirmed latest Render deploy: `dep-dcblukt9el5s7392fifg`, status `LIVE`, deployed Git commit `91ce689644ea58e736a712e7adf5423902956963` (frontend synced to live `business-jarvis-web v40`).
+- Render production tracks GitHub `main` only. The recovery branch is not connected to the Render production deploy.
 
 ## Preserved source files
-- GitHub `main`: deployed `index.html`.
-- This recovery branch: the current source for all 18 active Supabase Edge Functions, retrieved directly from the live project:
+- GitHub `main`: production `index.html`, matching the live Supabase web function v40.
+- This recovery branch: current source for all 18 active Supabase Edge Functions, retrieved directly from the live project:
   - business-jarvis-app v90
   - business-jarvis-web v40
   - jarvis-agent-orchestrator v42
@@ -29,22 +29,25 @@ Snapshot date: 2026-12-08
   - jarvis-web-research v3
   - jarvis-workflow-coordinator v1
   - jarvis-workspace-invitations v3
+- `database-recovery/` contains a live metadata snapshot: 46 applied migration records, 47 table inventory entries, and generated TypeScript database definitions. These are schema/metadata references, not a database data dump or a complete SQL restore package.
 - The ChatGPT Library retains `Business-Jarvis-Render-Package.zip` (301,566 bytes; ZIP integrity test passed; 26 entries) and the original `Business-Jarvis-backend.zip` (126,845 bytes; ZIP integrity test passed; 39 entries).
 - The prepared package contains the frontend, 15 Edge Function source files, Supabase config, schema inventory, migration ledger, README and the untouched original backend ZIP.
 - Source scan for common hard-coded secret/token patterns found no matches in the 18 retrieved Edge Function sources. This is a pattern scan, not a guarantee that no sensitive value exists.
 
 ## Important recovery gaps — not yet a full disaster-recovery backup
-- Supabase reported 46 migration versions, but the original SQL bodies were not available through the migration-listing operation. The package has a migration ledger, not replayable migration SQL.
-- The schema inventory is descriptive metadata, not a database restore script.
+- The 46 migration records list versions/names; the original SQL bodies were not available through the migration-listing operation.
 - No PostgreSQL data dump, Auth user export, Storage object export, or Supabase secrets export is included.
+- The Supabase organization is on the Free plan. Supabase does not provide automatic daily database backups on Free; its official guidance is to export regularly with the Supabase CLI and keep off-site copies.
+- The connected tools do not expose a PostgreSQL dump operation or a way to retrieve the database password/connection string. A full backup cannot safely be completed through the current connection alone.
 - The production Supabase project remains the authoritative live database and backend. No production database, function, or secret was changed while preparing this snapshot.
-- Never commit service-role keys, secret keys, OAuth secrets, provider tokens, passwords, or personal data to this public repository.
+- Never commit service-role keys, secret keys, OAuth secrets, provider tokens, passwords, database dumps, or personal data to this public repository.
 
 ## Security note
-- The Supabase table inventory reported RLS disabled on `private.provider_usage_monthly` as a critical issue. No automatic change was made, because enabling RLS without appropriate policies could block internal application access. Review and fix this separately.
+- Read-only catalog inspection confirmed `private.provider_usage_monthly` has RLS disabled and no policies. It is in the private schema; do not enable RLS blindly because doing so without appropriate policies could break trusted internal access. Review the intended access paths before changing it.
+- Supabase security checks currently report no critical security findings; a warning remains that leaked-password protection is disabled in Auth.
 
 ## Safe next steps
-1. Obtain a proper database backup/export using Supabase's supported backup facilities.
-2. Recover or generate and review a schema baseline and migration SQL without applying it to production.
-3. Preserve database/Auth/Storage backups and secret configuration separately and securely.
+1. Create a secure off-site database backup using Supabase CLI `db dump` with a protected database connection string; keep the dump outside this public repository.
+2. Export Storage objects separately; the database backup does not include object contents.
+3. Securely preserve Auth configuration, provider/OAuth secrets, and a recovery inventory without exposing secret values.
 4. Only after completeness and restore checks, consider promoting recovery sources into the normal development branch.
