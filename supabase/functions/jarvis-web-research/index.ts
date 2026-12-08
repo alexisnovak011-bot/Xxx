@@ -1,0 +1,218 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const TAVILY_API_KEY = Deno.env.get("TAVILY_API_KEY") ?? "";
+const MONTHLY_LOCAL_LIMIT = 950;
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...CORS, "Content-Type": "application/json" },
+  });
+}
+function errorText(e: unknown) {
+  return e instanceof Error ? e.message : String(e);
+}
+async function adminRest(path: string, method = "GET", body?: unknown, prefer?: string) {
+  const headers: Record<string, string> = {
+    apikey: SERVICE_KEY,
+    Authorization: `Bearer ${SERVICE_KEY}`,
+    "Content-Type": "application/json",
+  };
+  if (prefer) headers.Prefer = prefer;
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const raw = await response.text();
+  if (!response.ok) throw new Error(`Database request failed (${response.status}): ${raw.slice(0, 500)}`);
+  return raw ? JSON.parse(raw) : null;
+}
+async function reserveCredit() {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/reserve_provider_credit`, {
+    method: "POST",
+    headers: {
+      apikey: SERVICE_KEY,
+      Authorization: `Bearer ${SERVICE_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      p_provider: "tavily",
+      p_month_start: new Date().toISOString().slice(0, 7) + "-01",
+      p_limit: MONTHLY_LOCAL_LIMIT,
+    }),
+  });
+  const raw = await response.text();
+  if (!response.ok) throw new Error(`Quota reservation failed (${response.status}): ${raw.slice(0, 300)}`);
+  return raw.trim() === "true" || raw.trim() === '"true"';
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (!SUPABASE_URL || !SERVICE_KEY) return json({ error: "Серверная конфигурация Supabase не завершена." }, 503);
+
+  const bearer = req.headers.get("Authorization") ?? "";
+  const token = bearer.replace(/^Bearer\s+/i, "");
+  if (!token || token === bearer) return json({ error: "Требуется действующая авторизация." }, 401);
+
+  let runId: string | null = null;
+  try {
+    const userResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${token}` },
+    });
+    if (!userResponse.ok) return json({ error: "Сессия недействительна или истекла." }, 401);
+    const user = await userResponse.json();
+
+    const body = await req.json().catch(() => ({}));
+    const workspaceId = String(body.workspace_id ?? "");
+    const projectId = body.project_id ? String(body.project_id) : null;
+    const researchType = String(body.research_type ?? "other");
+    const query = String(body.query ?? "").trim().slice(0, 2000);
+    const allowedTypes = new Set(["market", "supplier", "product", "competitor", "pricing", "regulation", "other"]);
+    if (!workspaceId || !/^[0-9a-f-]{36}$/i.test(workspaceId)) return json({ error: "Укажи корректное бизнес-пространство." }, 400);
+    if (!allowedTypes.has(researchType)) return json({ error: "Неизвестный тип исследования." }, 400);
+    if (query.length < 3) return json({ error: "Поисковый запрос слишком короткий." }, 400);
+    const marketQuery = query + " Российская Федерация, российский рынок, только российские площадки и поставщики; актуальные условия для работы в России.";
+
+    const memberships = await adminRest(
+      `business_workspace_members?select=workspace_id,role&workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
+    );
+    if (!Array.isArray(memberships) || memberships.length === 0) return json({ error: "Нет доступа к этому бизнес-пространству." }, 403);
+
+    if (projectId) {
+      const projects = await adminRest(
+        `business_projects?select=id&workspace_id=eq.${encodeURIComponent(workspaceId)}&id=eq.${encodeURIComponent(projectId)}&limit=1`,
+      );
+      if (!Array.isArray(projects) || projects.length === 0) return json({ error: "Проект не найден в выбранном бизнес-пространстве." }, 404);
+    }
+
+    const created = await adminRest("business_research_runs?select=id", "POST", {
+      workspace_id: workspaceId,
+      project_id: projectId,
+      requested_by: user.id,
+      research_type: researchType,
+      query: marketQuery,
+      status: TAVILY_API_KEY ? "running" : "needs_provider",
+      provider: "tavily",
+      started_at: new Date().toISOString(),
+      error_message: TAVILY_API_KEY ? null : "Не настроен серверный секрет TAVILY_API_KEY.",
+    }, "return=representation");
+    runId = Array.isArray(created) ? created[0]?.id : null;
+    if (!runId) throw new Error("Не удалось создать запись исследования.");
+
+    if (!TAVILY_API_KEY) {
+      return json({
+        ok: false,
+        status: "needs_provider",
+        run_id: runId,
+        message: "Модуль поиска установлен, но серверный ключ Tavily ещё не добавлен. Платные запросы не выполнялись.",
+      }, 202);
+    }
+
+    const reserved = await reserveCredit();
+    if (!reserved) {
+      await adminRest(`business_research_runs?id=eq.${encodeURIComponent(runId)}`, "PATCH", {
+        status: "failed",
+        error_message: "Достигнут внутренний месячный лимит бесплатных поисковых запросов; новые запросы остановлены.",
+        completed_at: new Date().toISOString(),
+      });
+      return json({ ok: false, status: "quota_exhausted", run_id: runId, message: "Месячный лимит поиска достигнут. Запрос остановлен без оплаты." }, 429);
+    }
+
+    const searchResponse = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${TAVILY_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query: marketQuery,
+        topic: "general",
+        country: "russia",
+        search_depth: "basic",
+        max_results: 5,
+        include_answer: false,
+        include_raw_content: false,
+        include_published_date: true,
+      }),
+    });
+    const searchText = await searchResponse.text();
+    if (!searchResponse.ok) throw new Error(`Tavily returned ${searchResponse.status}: ${searchText.slice(0, 500)}`);
+    const searchData = JSON.parse(searchText);
+    const results = Array.isArray(searchData.results) ? searchData.results.slice(0, 5) : [];
+    const retrievedAt = new Date().toISOString();
+
+    const evidence = results.flatMap((item: any) => {
+      const sourceUrl = typeof item.url === "string" ? item.url : "";
+      if (!/^https?:\/\//i.test(sourceUrl)) return [];
+      let publisher = null;
+      try { publisher = new URL(sourceUrl).hostname.replace(/^www\./, ""); } catch { /* ignore malformed host */ }
+      const claim = String(item.content ?? "").trim().slice(0, 4000);
+      if (!claim) return [];
+      const publishedAt = item.published_date && !Number.isNaN(Date.parse(item.published_date))
+        ? new Date(item.published_date).toISOString()
+        : null;
+      return [{
+        workspace_id: workspaceId,
+        project_id: projectId,
+        run_id: runId,
+        created_by: user.id,
+        evidence_type: "web_search_result",
+        entity_type: researchType,
+        source_url: sourceUrl.slice(0, 2000),
+        source_title: String(item.title ?? "").slice(0, 500) || null,
+        source_publisher: publisher,
+        published_at: publishedAt,
+        retrieved_at: retrievedAt,
+        claim: String(item.title ?? "Результат поиска").slice(0, 500),
+        excerpt: claim,
+        verification_status: "unverified",
+        metadata: { provider: "tavily", target_market: "RU", country_bias: "russia", market_scope: "Russian platforms and counterparties only", score: typeof item.score === "number" ? item.score : null },
+      }];
+    });
+
+    if (evidence.length) {
+      await adminRest("business_research_evidence", "POST", evidence, "return=minimal");
+    }
+    await adminRest(`business_research_runs?id=eq.${encodeURIComponent(runId)}`, "PATCH", {
+      status: "completed",
+      result_count: evidence.length,
+      completed_at: new Date().toISOString(),
+      error_message: null,
+    });
+
+    return json({
+      ok: true,
+      status: "completed",
+      run_id: runId,
+      result_count: evidence.length,
+      results: evidence.map((e: any) => ({
+        title: e.source_title,
+        url: e.source_url,
+        publisher: e.source_publisher,
+        published_at: e.published_at,
+        excerpt: e.excerpt,
+        verification_status: e.verification_status,
+      })),
+      note: "Все найденные материалы сохранены как непроверенные свидетельства. Проверка первоисточника и фактов остаётся отдельным этапом.",
+    });
+  } catch (e) {
+    if (runId) {
+      try {
+        await adminRest(`business_research_runs?id=eq.${encodeURIComponent(runId)}`, "PATCH", {
+          status: "failed", error_message: errorText(e).slice(0, 1000), completed_at: new Date().toISOString(),
+        });
+      } catch (updateError) {
+        console.error("JARVIS_WEB_RESEARCH_STATUS_UPDATE_ERROR", errorText(updateError));
+      }
+    }
+    console.error("JARVIS_WEB_RESEARCH_ERROR", errorText(e));
+    return json({ error: "Не удалось выполнить исследование.", details: errorText(e).slice(0, 600) }, 500);
+  }
+});
