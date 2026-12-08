@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import postgres from "npm:postgres@3.4.5";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -33,6 +34,13 @@ async function adminRest(path: string, method = "GET", body?: unknown, prefer?: 
   if (!response.ok) throw new Error(`Database request failed (${response.status}): ${raw.slice(0, 500)}`);
   return raw ? JSON.parse(raw) : null;
 }
+let db: any;
+function database() {
+  const url = Deno.env.get("SUPABASE_DB_URL");
+  if (!url) throw new Error("database_not_configured");
+  return db ??= postgres(url, { max: 2, idle_timeout: 20, connect_timeout: 10 });
+}
+
 async function reserveCredit() {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/reserve_provider_credit`, {
     method: "POST",
@@ -75,35 +83,47 @@ Deno.serve(async (req: Request) => {
     const researchType = String(body.research_type ?? "other");
     const query = String(body.query ?? "").trim().slice(0, 2000);
     const allowedTypes = new Set(["market", "supplier", "product", "competitor", "pricing", "regulation", "other"]);
-    if (!workspaceId || !/^[0-9a-f-]{36}$/i.test(workspaceId)) return json({ error: "Укажи корректное бизнес-пространство." }, 400);
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!uuidPattern.test(workspaceId)) return json({ error: "Укажи корректное бизнес-пространство." }, 400);
+    if (projectId && !uuidPattern.test(projectId)) return json({ error: "Укажи корректный проект." }, 400);
     if (!allowedTypes.has(researchType)) return json({ error: "Неизвестный тип исследования." }, 400);
     if (query.length < 3) return json({ error: "Поисковый запрос слишком короткий." }, 400);
-    const marketQuery = query + " Российская Федерация, российский рынок, только российские площадки и поставщики; актуальные условия для работы в России.";
+    const marketQuery = (query + " Российская Федерация, российский рынок, только российские площадки и поставщики; актуальные условия для работы в России.").slice(0, 2000);
 
-    const memberships = await adminRest(
-      `business_workspace_members?select=workspace_id,role&workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
-    );
-    if (!Array.isArray(memberships) || memberships.length === 0) return json({ error: "Нет доступа к этому бизнес-пространству." }, 403);
-
-    if (projectId) {
-      const projects = await adminRest(
-        `business_projects?select=id&workspace_id=eq.${encodeURIComponent(workspaceId)}&id=eq.${encodeURIComponent(projectId)}&limit=1`,
+    // Membership check, project validation and run creation are one transaction.
+    // The FOR SHARE lock prevents a concurrent membership revocation from racing this insert.
+    const started: any = await database().begin(async (tx: any) => {
+      const memberships = await tx.unsafe(
+        "select role from public.business_workspace_members where workspace_id=$1::uuid and user_id=$2::uuid and role in ('owner','admin','member') for share",
+        [workspaceId, user.id]
       );
-      if (!Array.isArray(projects) || projects.length === 0) return json({ error: "Проект не найден в выбранном бизнес-пространстве." }, 404);
-    }
+      if (!memberships.length) return { error: "membership" };
 
-    const created = await adminRest("business_research_runs?select=id", "POST", {
-      workspace_id: workspaceId,
-      project_id: projectId,
-      requested_by: user.id,
-      research_type: researchType,
-      query: marketQuery,
-      status: TAVILY_API_KEY ? "running" : "needs_provider",
-      provider: "tavily",
-      started_at: new Date().toISOString(),
-      error_message: TAVILY_API_KEY ? null : "Не настроен серверный секрет TAVILY_API_KEY.",
-    }, "return=representation");
-    runId = Array.isArray(created) ? created[0]?.id : null;
+      if (projectId) {
+        const projects = await tx.unsafe(
+          "select 1 from public.business_projects where id=$1::uuid and workspace_id=$2::uuid",
+          [projectId, workspaceId]
+        );
+        if (!projects.length) return { error: "project" };
+      }
+
+      const rows = await tx.unsafe(
+        "insert into public.business_research_runs (workspace_id,project_id,requested_by,research_type,query,status,provider,started_at,error_message) values ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,'tavily',now(),$7) returning id",
+        [
+          workspaceId,
+          projectId,
+          user.id,
+          researchType,
+          marketQuery,
+          TAVILY_API_KEY ? "running" : "needs_provider",
+          TAVILY_API_KEY ? null : "Не настроен серверный секрет TAVILY_API_KEY.",
+        ]
+      );
+      return { runId: rows[0]?.id ? String(rows[0].id) : null };
+    });
+    if (started.error === "membership") return json({ error: "Нет доступа к этому бизнес-пространству." }, 403);
+    if (started.error === "project") return json({ error: "Проект не найден в выбранном бизнес-пространстве." }, 404);
+    runId = started.runId;
     if (!runId) throw new Error("Не удалось создать запись исследования.");
 
     if (!TAVILY_API_KEY) {
