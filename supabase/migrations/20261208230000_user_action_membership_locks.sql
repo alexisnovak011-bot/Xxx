@@ -25,7 +25,7 @@ BEGIN
   IF p_workspace_id IS NULL THEN
     RAISE EXCEPTION 'workspace_required' USING errcode='22023';
   END IF;
-  IF p_agent_key NOT IN ('market_research','business_analyst','supplier_scout','product_scout','marketing_strategist','sales_assistant','finance_analyst','operations_coordinator','compliance_controller','tax_adviser','director','auditor') THEN
+  IF p_agent_key IS NULL OR p_agent_key NOT IN ('market_research','business_analyst','supplier_scout','product_scout','marketing_strategist','sales_assistant','finance_analyst','operations_coordinator','compliance_controller','tax_adviser','director','auditor') THEN
     RAISE EXCEPTION 'invalid_agent_key' USING errcode='22023';
   END IF;
   IF p_objective IS NULL OR char_length(btrim(p_objective)) < 10 OR char_length(p_objective) > 4000 THEN
@@ -110,7 +110,7 @@ BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'Authentication required' USING ERRCODE='28000';
   END IF;
-  IF p_decision NOT IN ('approved','rejected') THEN
+  IF p_decision IS NULL OR p_decision NOT IN ('approved','rejected') THEN
     RAISE EXCEPTION 'Decision must be approved or rejected' USING ERRCODE='22023';
   END IF;
 
