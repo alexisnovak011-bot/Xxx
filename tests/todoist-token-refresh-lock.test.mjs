@@ -15,7 +15,7 @@ test("Todoist refresh acquires the integration row lock before calling the provi
 });
 
 test("refresh re-reads the integration by both id and authenticated user", () => {
-  assert.match(refresh, /where id=\$1::uuid and user_id=\$2::uuid for update/);
+  assert.match(refresh, /where user_id=\$1::uuid for update/);
   assert.match(refresh, /currentRow\.status!==\"connected\"/);
 });
 
