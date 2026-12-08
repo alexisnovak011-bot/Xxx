@@ -55,7 +55,7 @@ test("Vault replacement happens only after a successful Google token response", 
 });
 
 test("Gmail persistence still checks membership before writing message rows", () => {
-  const persistence = gmailSync.slice(gmailSync.indexOf("try {\\n    await sql.begin"), gmailSync.indexOf("return json({ ok: true"));
+  const persistence = gmailSync.slice(gmailSync.indexOf("try {\n    await sql.begin"), gmailSync.indexOf("return json({ ok: true"));
   assert.match(persistence, /business_workspace_members[\s\S]*?for share/);
   assert.ok(persistence.indexOf("for share") < persistence.indexOf("insert into private.gmail_messages"));
 });
