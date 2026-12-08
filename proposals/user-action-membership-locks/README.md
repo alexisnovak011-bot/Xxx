@@ -40,3 +40,18 @@ After preparing the proposal, the live database was inspected again:
 - The proposal preserves the existing authenticated grants by using `CREATE OR REPLACE FUNCTION`; it does not widen grants or expose new RPC entry points.
 
 These are read-only observations, not proof of every RLS policy or client-side call path. The proposal still requires a disposable-database migration test and concurrency tests before production approval.
+
+## Project-wide security-definer and private-schema sweep
+
+Read-only catalog review of all `SECURITY DEFINER` routines in `public` and `private` found 15 functions:
+
+- No `SECURITY DEFINER` function is executable by `anon`.
+- Only the two authenticated business actions already covered by this proposal are executable by `authenticated` inside `private`: `enqueue_agent_job` and `review_task_approval_internal`.
+- Other privileged worker functions are restricted to `service_role` (or postgres-only trigger/provisioning functions).
+- Eleven tables in `private` were checked: none grants table privileges to `anon` or `authenticated`; their table ACLs are restricted to postgres/service_role. Ten are flagged by the advisor as RLS-enabled without policies, which is consistent with the lack of direct client table grants and service-role access pattern. The warning is recorded, not blindly “fixed”.
+
+Supabase Security Advisor currently reports:
+- 10 `rls_enabled_no_policy` informational findings, all on private-schema service-managed tables.
+- 1 warning: leaked-password protection is disabled.
+
+No production settings, policies, grants, functions, data, or secrets were changed. Enabling leaked-password protection would change live Auth behavior and is left for a separately approved owner decision. The private tables' no-policy status should be revisited if client grants or access paths change.
