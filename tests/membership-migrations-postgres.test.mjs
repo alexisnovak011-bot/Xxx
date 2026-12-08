@@ -177,7 +177,7 @@ test("agent-worker and user-action membership migrations execute and enforce gua
     // Keep the enqueue transaction open and prove its FOR SHARE membership lock blocks revocation/update.
     let releaseEnqueue, enqueueLockReady;
     const enqueueReady = new Promise(resolve => { enqueueLockReady = resolve; });
-    const holdEnqueue = authDb.begin(async (tx:any) => {
+    const holdEnqueue = authDb.begin(async (tx) => {
       await tx.unsafe(
         "SELECT * FROM private.enqueue_agent_job($1::uuid,$2::uuid,$3,$4,$5)",
         [workspaceId,projectId,"finance_analyst","Hold membership lock during enqueue","test-lock-key-00000001"]
@@ -246,7 +246,7 @@ test("agent-worker and user-action membership migrations execute and enforce gua
     await db.unsafe("INSERT INTO public.agent_runs(id,user_id,workspace_id,agent_key,objective,status) VALUES($1::uuid,$2::uuid,$3::uuid,'director','Held provider membership lock','running')",[lockedProviderRunId,userId,workspaceId]);
     let releaseProvider, providerLockReady;
     const providerReady = new Promise(resolve => { providerLockReady = resolve; });
-    const holdProvider = workerDb.begin(async (tx:any) => {
+    const holdProvider = workerDb.begin(async (tx) => {
       await tx.unsafe("SELECT public.jarvis_begin_agent_provider_call('good',$1::uuid)",[lockedProviderRunId]);
       providerLockReady();
       await new Promise(resolve => { releaseProvider = resolve; });
