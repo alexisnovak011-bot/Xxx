@@ -1,0 +1,23 @@
+name: Agent audit context proposal checks
+# Source-only CI: does not connect to Supabase or invoke paid AI providers.
+
+on:
+  push:
+    branches:
+      - proposal/agent-audit-context-fix
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  source-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test tests/agent-audit-context.test.mjs
