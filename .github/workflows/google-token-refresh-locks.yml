@@ -1,0 +1,29 @@
+name: Google token refresh locks proposal
+
+on:
+  push:
+    branches:
+      - proposal/google-token-refresh-locks
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'supabase/functions/jarvis-calendar/**'
+      - 'supabase/functions/jarvis-gmail-sync/**'
+      - 'tests/calendar-diagnostics-sanitization.test.mjs'
+      - 'tests/google-token-refresh-locks.test.mjs'
+      - 'tests/gmail-sync-membership-guard.test.mjs'
+      - '.github/workflows/google-token-refresh-locks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  source-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/calendar-diagnostics-sanitization.test.mjs tests/google-token-refresh-locks.test.mjs tests/gmail-sync-membership-guard.test.mjs
