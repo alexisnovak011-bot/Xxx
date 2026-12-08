@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+      - proposal/combined-regression-audit
     paths:
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
