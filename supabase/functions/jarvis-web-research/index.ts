@@ -197,14 +197,24 @@ Deno.serve(async (req: Request) => {
       }];
     });
 
-    if (evidence.length) {
-      await adminRest("business_research_evidence", "POST", evidence, "return=minimal");
-    }
-    await adminRest(`business_research_runs?id=eq.${encodeURIComponent(runId)}`, "PATCH", {
-      status: "completed",
-      result_count: evidence.length,
-      completed_at: new Date().toISOString(),
-      error_message: null,
+    // Revalidate membership and hold its lock through all service-role writes.
+    // If access was revoked while Tavily was running, no evidence is persisted.
+    await database().begin(async (tx: any) => {
+      const currentMembership = await tx.unsafe(
+        "select 1 from public.business_workspace_members where workspace_id=$1::uuid and user_id=$2::uuid and role in ('owner','admin','member') for share",
+        [workspaceId, user.id]
+      );
+      if (!currentMembership.length) throw new Error("workspace_access_revoked");
+      for (const item of evidence) {
+        await tx.unsafe(
+          "insert into public.business_research_evidence (workspace_id,project_id,run_id,created_by,evidence_type,entity_type,source_url,source_title,source_publisher,published_at,retrieved_at,claim,excerpt,verification_status,metadata) values ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7,$8,$9,$10::timestamptz,$11::timestamptz,$12,$13,$14,$15::jsonb)",
+          [item.workspace_id,item.project_id,item.run_id,item.created_by,item.evidence_type,item.entity_type,item.source_url,item.source_title,item.source_publisher,item.published_at,item.retrieved_at,item.claim,item.excerpt,item.verification_status,JSON.stringify(item.metadata)]
+        );
+      }
+      await tx.unsafe(
+        "update public.business_research_runs set status='completed',result_count=$1,completed_at=now(),error_message=null where id=$2::uuid and workspace_id=$3::uuid and requested_by=$4::uuid",
+        [evidence.length,runId,workspaceId,user.id]
+      );
     });
 
     return json({
@@ -223,6 +233,9 @@ Deno.serve(async (req: Request) => {
       note: "Все найденные материалы сохранены как непроверенные свидетельства. Проверка первоисточника и фактов остаётся отдельным этапом.",
     });
   } catch (e) {
+    if (errorText(e) === "workspace_access_revoked") {
+      return json({ error: "Нет доступа к этому бизнес-пространству." }, 403);
+    }
     if (runId) {
       try {
         await adminRest(`business_research_runs?id=eq.${encodeURIComponent(runId)}`, "PATCH", {
