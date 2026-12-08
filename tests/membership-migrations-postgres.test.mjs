@@ -174,6 +174,28 @@ test("agent-worker and user-action membership migrations execute and enforce gua
     const queueCount = await db.unsafe("SELECT count(*)::int AS count FROM pgmq.sent");
     assert.equal(queueCount[0].count,1);
 
+    // Keep the enqueue transaction open and prove its FOR SHARE membership lock blocks revocation/update.
+    let releaseEnqueue, enqueueLockReady;
+    const enqueueReady = new Promise(resolve => { enqueueLockReady = resolve; });
+    const holdEnqueue = authDb.begin(async (tx:any) => {
+      await tx.unsafe(
+        "SELECT * FROM private.enqueue_agent_job($1::uuid,$2::uuid,$3,$4,$5)",
+        [workspaceId,projectId,"finance_analyst","Hold membership lock during enqueue","test-lock-key-00000001"]
+      );
+      enqueueLockReady();
+      await new Promise(resolve => { releaseEnqueue = resolve; });
+    });
+    await enqueueReady;
+    try {
+      await assert.rejects(
+        () => db.unsafe("SELECT 1 FROM public.business_workspace_members WHERE user_id=$1::uuid AND workspace_id=$2::uuid FOR UPDATE NOWAIT",[userId,workspaceId]),
+        /could not obtain lock/
+      );
+    } finally {
+      releaseEnqueue();
+    }
+    await holdEnqueue;
+
     await db.unsafe("UPDATE public.business_workspace_members SET role='viewer' WHERE user_id=$1::uuid AND workspace_id=$2::uuid",[userId,workspaceId]);
     await assert.rejects(
       () => authDb.unsafe("SELECT * FROM private.enqueue_agent_job($1::uuid,$2::uuid,$3,$4,$5)",[workspaceId,projectId,"finance_analyst","Prepare a detailed financial analysis","viewer-key-00000001"]),
@@ -218,6 +240,28 @@ test("agent-worker and user-action membership migrations execute and enforce gua
     assert.equal(begin[0].result,true);
     const duplicateBegin = await workerDb.unsafe("SELECT public.jarvis_begin_agent_provider_call('good',$1::uuid) AS result",[providerRunId]);
     assert.equal(duplicateBegin[0].result,false);
+
+    // Keep the provider-gate transaction open and prove the worker's membership lock blocks revocation.
+    const lockedProviderRunId = randomUUID();
+    await db.unsafe("INSERT INTO public.agent_runs(id,user_id,workspace_id,agent_key,objective,status) VALUES($1::uuid,$2::uuid,$3::uuid,'director','Held provider membership lock','running')",[lockedProviderRunId,userId,workspaceId]);
+    let releaseProvider, providerLockReady;
+    const providerReady = new Promise(resolve => { providerLockReady = resolve; });
+    const holdProvider = workerDb.begin(async (tx:any) => {
+      await tx.unsafe("SELECT public.jarvis_begin_agent_provider_call('good',$1::uuid)",[lockedProviderRunId]);
+      providerLockReady();
+      await new Promise(resolve => { releaseProvider = resolve; });
+    });
+    await providerReady;
+    try {
+      await assert.rejects(
+        () => db.unsafe("SELECT 1 FROM public.business_workspace_members WHERE user_id=$1::uuid AND workspace_id=$2::uuid FOR UPDATE NOWAIT",[userId,workspaceId]),
+        /could not obtain lock/
+      );
+    } finally {
+      releaseProvider();
+    }
+    await holdProvider;
+
     const completed = await workerDb.unsafe("SELECT public.jarvis_complete_agent_run('good',$1::uuid,$2::jsonb,$3) AS result",[providerRunId,{ok:true},"Test result"]);
     assert.equal(completed[0].result,true);
     const completedRun = await db.unsafe("SELECT status,result_data->>'ok' AS result_ok FROM public.agent_runs WHERE id=$1::uuid",[providerRunId]);
