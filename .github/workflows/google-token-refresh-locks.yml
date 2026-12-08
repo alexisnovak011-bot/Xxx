@@ -1,4 +1,4 @@
-name: Google token refresh locks proposal
+name: Google token refresh locks proposal v2
 
 on:
   push:
