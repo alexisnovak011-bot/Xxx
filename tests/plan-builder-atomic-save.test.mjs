@@ -186,7 +186,7 @@ test("static Render HTML matches both embedded app and web interfaces", () => {
     for (; end < content.length; end++) {
       const char = content[end];
       if (escaped) { escaped = false; continue; }
-      if (char === "\\\\") { escaped = true; continue; }
+      if (char === "\\") { escaped = true; continue; }
       if (char === '"') break;
     }
     return JSON.parse(content.slice(start, end + 1));
