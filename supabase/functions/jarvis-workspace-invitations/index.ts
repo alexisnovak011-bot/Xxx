@@ -56,6 +56,15 @@ async function requireManager(sql: any, workspaceId: string, userId: string) {
   if (!["owner", "admin"].includes(role)) throw new Error("workspace_admin_required");
   return role;
 }
+async function requireManagerTx(tx: any, workspaceId: string, userId: string) {
+  const rows = await tx.unsafe(
+    "select role from public.business_workspace_members where workspace_id=$1::uuid and user_id=$2::uuid and role in ('owner','admin') for share",
+    [workspaceId, userId],
+  );
+  const role = rows[0]?.role ?? null;
+  if (!["owner", "admin"].includes(role)) throw new Error("workspace_admin_required");
+  return role;
+}
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -146,6 +155,8 @@ Deno.serve(async (req: Request) => {
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
       try {
         const invitation = await sql.begin(async (tx: any) => {
+          const lockedActorRole = await requireManagerTx(tx, workspaceId, actor.id);
+          if (role === "admin" && lockedActorRole !== "owner") throw new Error("only_owner_can_invite_admin");
           await tx.unsafe(
             "select pg_advisory_xact_lock(hashtextextended($1,0))",
             ["user:" + actor.id],
@@ -189,10 +200,13 @@ Deno.serve(async (req: Request) => {
     if (action === "revoke") {
       const invitationId = uuid(body.invitation_id);
       if (!invitationId) return json({ error: "invitation_id_required" }, 400);
-      const rows = await sql.unsafe(
-        "update private.business_workspace_invitations set revoked_at=now(),updated_at=now() where id=$1::uuid and workspace_id=$2::uuid and accepted_at is null and revoked_at is null returning id",
-        [invitationId, workspaceId],
-      );
+      const rows = await sql.begin(async (tx: any) => {
+        await requireManagerTx(tx, workspaceId, actor.id);
+        return await tx.unsafe(
+          "update private.business_workspace_invitations set revoked_at=now(),updated_at=now() where id=$1::uuid and workspace_id=$2::uuid and accepted_at is null and revoked_at is null returning id",
+          [invitationId, workspaceId],
+        );
+      });
       return rows.length ? json({ ok: true, revoked: true }) : json({ error: "invitation_not_found_or_inactive" }, 404);
     }
 
@@ -201,30 +215,47 @@ Deno.serve(async (req: Request) => {
       const nextRole = clean(body.role, 20);
       if (!targetId || !["admin", "member", "viewer"].includes(nextRole)) return json({ error: "invalid_member_or_role" }, 400);
       if (nextRole === "admin" && actorRole !== "owner") return json({ error: "only_owner_can_assign_admin" }, 403);
-      const current = await membershipRole(sql, workspaceId, targetId);
-      if (!current) return json({ error: "member_not_found" }, 404);
-      if (current === "owner") return json({ error: "owner_role_is_protected" }, 403);
-      if (actorRole === "admin" && current === "admin") return json({ error: "admin_cannot_change_another_admin" }, 403);
-      await sql.unsafe(
-        "update public.business_workspace_members set role=$1 where workspace_id=$2::uuid and user_id=$3::uuid",
-        [nextRole, workspaceId, targetId],
-      );
-      return json({ ok: true, user_id: targetId, role: nextRole });
+      const result = await sql.begin(async (tx: any) => {
+        const lockedActorRole = await requireManagerTx(tx, workspaceId, actor.id);
+        if (nextRole === "admin" && lockedActorRole !== "owner") throw new Error("only_owner_can_assign_admin");
+        const targets = await tx.unsafe(
+          "select role from public.business_workspace_members where workspace_id=$1::uuid and user_id=$2::uuid for update",
+          [workspaceId, targetId],
+        );
+        const current = targets[0]?.role ?? null;
+        if (!current) throw new Error("member_not_found");
+        if (current === "owner") throw new Error("owner_role_is_protected");
+        if (lockedActorRole === "admin" && current === "admin") throw new Error("admin_cannot_change_another_admin");
+        await tx.unsafe(
+          "update public.business_workspace_members set role=$1 where workspace_id=$2::uuid and user_id=$3::uuid",
+          [nextRole, workspaceId, targetId],
+        );
+        return { user_id: targetId, role: nextRole };
+      });
+      return json({ ok: true, ...result });
     }
 
     if (action === "remove_member") {
       const targetId = uuid(body.user_id);
       if (!targetId) return json({ error: "user_id_required" }, 400);
-      const current = await membershipRole(sql, workspaceId, targetId);
-      if (!current) return json({ error: "member_not_found" }, 404);
-      if (current === "owner") return json({ error: "workspace_owner_cannot_be_removed" }, 403);
-      if (actorRole === "admin" && current === "admin") return json({ error: "admin_cannot_remove_another_admin" }, 403);
-      if (targetId === actor.id && actorRole === "owner") return json({ error: "owner_cannot_leave_workspace" }, 403);
-      await sql.unsafe(
-        "delete from public.business_workspace_members where workspace_id=$1::uuid and user_id=$2::uuid",
-        [workspaceId, targetId],
-      );
-      return json({ ok: true, removed: true });
+      const result = await sql.begin(async (tx: any) => {
+        const lockedActorRole = await requireManagerTx(tx, workspaceId, actor.id);
+        const targets = await tx.unsafe(
+          "select role from public.business_workspace_members where workspace_id=$1::uuid and user_id=$2::uuid for update",
+          [workspaceId, targetId],
+        );
+        const current = targets[0]?.role ?? null;
+        if (!current) throw new Error("member_not_found");
+        if (current === "owner") throw new Error("workspace_owner_cannot_be_removed");
+        if (lockedActorRole === "admin" && current === "admin") throw new Error("admin_cannot_remove_another_admin");
+        if (targetId === actor.id && lockedActorRole === "owner") throw new Error("owner_cannot_leave_workspace");
+        await tx.unsafe(
+          "delete from public.business_workspace_members where workspace_id=$1::uuid and user_id=$2::uuid",
+          [workspaceId, targetId],
+        );
+        return true;
+      });
+      return json({ ok: true, removed: result });
     }
 
     return json({ error: "unknown_action" }, 400);
@@ -241,6 +272,14 @@ Deno.serve(async (req: Request) => {
       invitation_email_mismatch: 403,
       already_workspace_member: 409,
       confirmed_account_email_required: 403,
+      only_owner_can_invite_admin: 403,
+      only_owner_can_assign_admin: 403,
+      member_not_found: 404,
+      owner_role_is_protected: 403,
+      admin_cannot_change_another_admin: 403,
+      workspace_owner_cannot_be_removed: 403,
+      admin_cannot_remove_another_admin: 403,
+      owner_cannot_leave_workspace: 403,
     };
     return json({ error: statuses[message] ? message : "workspace_invitation_failed", details: statuses[message] ? undefined : message.slice(0, 250) }, statuses[message] || 500);
   }
