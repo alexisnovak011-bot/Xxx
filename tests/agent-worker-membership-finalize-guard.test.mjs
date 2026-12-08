@@ -62,3 +62,12 @@ test("worker delegates through guarded RPC and completes through atomic guarded 
 test("worker no longer directly marks a run completed through PostgREST", () => {
   assert.doesNotMatch(worker, /agent_runs\?id=eq\.\+runId\+"&status=eq\.running","PATCH",\{status:"completed"/);
 });
+
+test("child enqueue takes the advisory lock before the parent row lock", () => {
+  const body = functionBody("jarvis_enqueue_agent_child_job");
+  const advisory = body.indexOf("pg_advisory_xact_lock");
+  const parentRowLock = body.indexOf("FOR UPDATE");
+  assert.ok(advisory >= 0, "missing parent-scoped advisory lock");
+  assert.ok(parentRowLock > advisory, "parent row lock must follow advisory lock");
+  assert.ok(body.indexOf("FOR SHARE") > parentRowLock, "membership lock must follow parent lock");
+});
