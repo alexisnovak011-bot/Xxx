@@ -1,4 +1,4 @@
-name: Calendar diagnostics proposal checks
+name: Calendar diagnostics proposal checks v2
 
 on:
   push:
