@@ -68,3 +68,10 @@ test("Calendar provider error response and log continue to use sanitized diagnos
   assert.match(calendar, /message:sanitizeProviderMessage\(googleError\.message\)/);
   assert.match(calendar, /console\.error\("JARVIS_CALENDAR_PROVIDER_ERROR",JSON\.stringify\(diagnostic\)\)/);
 });
+
+test("optional rotated Google refresh tokens are replaced atomically when returned", () => {
+  assert.match(calendarRefresh, /data\.refresh_token[\s\S]*?vault\.create_secret/);
+  assert.match(gmailRefresh, /tokenData\.refresh_token[\s\S]*?vault\.create_secret/);
+  assert.match(calendarRefresh, /refresh_token_secret_id=coalesce\(\$2::uuid,refresh_token_secret_id\)/);
+  assert.match(gmailRefresh, /refresh_token_secret_id=coalesce\(\$2::uuid,refresh_token_secret_id\)/);
+});
