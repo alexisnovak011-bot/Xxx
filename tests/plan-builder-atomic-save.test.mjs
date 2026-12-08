@@ -208,7 +208,7 @@ test("downloadable ZIP embeds the current static UI and accurate Render hosting 
     for (; end < content.length; end++) {
       const char = content[end];
       if (escaped) { escaped = false; continue; }
-      if (char === "\\\\") { escaped = true; continue; }
+      if (char === "\\") { escaped = true; continue; }
       if (char === '"') break;
     }
     return JSON.parse(content.slice(start, end + 1));
