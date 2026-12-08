@@ -234,6 +234,17 @@ Deno.serve(async (req: Request) => {
     });
   } catch (e) {
     if (errorText(e) === "workspace_access_revoked") {
+      if (runId) {
+        try {
+          await adminRest(`business_research_runs?id=eq.${encodeURIComponent(runId)}&workspace_id=eq.${encodeURIComponent(workspaceId)}&requested_by=eq.${encodeURIComponent(user?.id ?? "")}`, "PATCH", {
+            status: "failed",
+            error_message: "Доступ к бизнес-пространству был отозван до сохранения результатов.",
+            completed_at: new Date().toISOString(),
+          });
+        } catch (updateError) {
+          console.error("JARVIS_WEB_RESEARCH_REVOKED_RUN_CLEANUP_ERROR", errorText(updateError));
+        }
+      }
       return json({ error: "Нет доступа к этому бизнес-пространству." }, 403);
     }
     if (runId) {
