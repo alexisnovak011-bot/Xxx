@@ -38,6 +38,6 @@ test("embedding search path is unchanged", () => {
 });
 
 test("user bearer parsing accepts whitespace after Bearer and rejects the malformed literal-backslash pattern", () => {
-  assert.match(source, /authorization\\.replace\\(\\/\\^Bearer\\\\s\\+\\/i,/);
-  assert.doesNotMatch(source, /Bearer\\\\\\\\s/);
+  assert.ok(source.includes(String.raw`authorization.replace(/^Bearer\s+/i, "")`));
+  assert.ok(!source.includes(String.raw`authorization.replace(/^Bearer\\s+/i, "")`));
 });
