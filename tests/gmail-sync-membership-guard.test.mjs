@@ -31,3 +31,14 @@ test("initial authentication and membership check remain in place", () => {
 test("successful sync response is only returned after transaction completes", () => {
   assert.ok(sync.indexOf("await sql.begin") < sync.indexOf("return json({ ok: true"));
 });
+
+test("cached access tokens cannot bypass the locked workspace-membership check", () => {
+  const helperStart = source.indexOf("async function getAccessToken");
+  const helperEnd = source.indexOf("\nasync function ", helperStart + 10);
+  const helper = source.slice(helperStart, helperEnd < 0 ? source.length : helperEnd);
+  assert.ok(helperStart >= 0);
+  assert.ok(helper.indexOf("database().begin") >= 0);
+  assert.ok(helper.indexOf("business_workspace_members") < helper.indexOf("currentRow.access_token_secret_id"));
+  assert.doesNotMatch(helper, /integration\.access_token_secret_id/);
+  assert.doesNotMatch(source, /secretById\(/);
+});
