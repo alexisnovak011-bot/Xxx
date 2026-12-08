@@ -1,0 +1,23 @@
+name: Orchestrator context specs proposal checks
+# Source-only CI: does not connect to Supabase or invoke Yandex APIs.
+
+on:
+  push:
+    branches:
+      - proposal/orchestrator-context-array-fix
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  source-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test tests/orchestrator-context-specs.test.mjs
