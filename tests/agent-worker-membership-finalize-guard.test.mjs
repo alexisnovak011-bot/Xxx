@@ -56,7 +56,7 @@ test("RPC execution is restricted to service_role", () => {
 test("worker delegates through guarded RPC and completes through atomic guarded RPC", () => {
   assert.match(worker, /rpc\/jarvis_enqueue_agent_child_job/);
   assert.match(worker, /rpc\/jarvis_complete_agent_run/);
-  assert.match(worker, /if\\s*\\(completedUpdate\\s*!==\\s*true\\)/);
+  assert.match(worker, /if\s*\(completedUpdate\s*!==\s*true\)/);
 });
 
 test("worker no longer directly marks a run completed through PostgREST", () => {
