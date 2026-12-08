@@ -1,4 +1,4 @@
-name: Todoist token refresh lock proposal
+name: Todoist token refresh lock proposal v2
 
 on:
   push:
@@ -24,3 +24,7 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/todoist-token-refresh-lock.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/jarvis-todoist/index.ts
