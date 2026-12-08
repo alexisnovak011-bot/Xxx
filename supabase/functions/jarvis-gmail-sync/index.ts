@@ -39,17 +39,7 @@ async function authenticatedUser(req: Request) {
   const user = await response.json();
   return user?.id ? { id: String(user.id) } : null;
 }
-async function secretById(id: string) {
-  const rows = await database().unsafe("select decrypted_secret from vault.decrypted_secrets where id = $1::uuid limit 1", [id]);
-  return rows[0]?.decrypted_secret ? String(rows[0].decrypted_secret) : null;
-}
 async function getAccessToken(integration:any,userId:string,workspaceId:string,clientId:string,clientSecret:string):Promise<{accessToken:string,integration:any}|null>{
-  const expiry=integration.access_token_expires_at?new Date(integration.access_token_expires_at).getTime():0;
-  if(integration.access_token_secret_id&&expiry>Date.now()+120000){
-    const cached=await secretById(String(integration.access_token_secret_id));
-    if(cached)return {accessToken:cached,integration};
-  }
-
   return await database().begin(async(tx:any)=>{
     // Lock membership first, matching the Gmail OAuth callback and sync persistence lock order.
     const membership=await tx.unsafe(
