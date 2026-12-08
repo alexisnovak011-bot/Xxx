@@ -43,21 +43,83 @@ async function secretById(id: string) {
   const rows = await database().unsafe("select decrypted_secret from vault.decrypted_secrets where id = $1::uuid limit 1", [id]);
   return rows[0]?.decrypted_secret ? String(rows[0].decrypted_secret) : null;
 }
-async function replaceAccessSecret(integration: any, accessToken: string, expiresIn: number) {
-  await database().begin(async (tx: any) => {
-    const rows = await tx.unsafe(
-      "select vault.create_secret($1, $2, $3) as id",
-      [accessToken, "gmail-access-" + crypto.randomUUID(), "Short-lived Gmail access token"],
+async function getAccessToken(integration:any,userId:string,workspaceId:string,clientId:string,clientSecret:string):Promise<{accessToken:string,integration:any}|null>{
+  const expiry=integration.access_token_expires_at?new Date(integration.access_token_expires_at).getTime():0;
+  if(integration.access_token_secret_id&&expiry>Date.now()+120000){
+    const cached=await secretById(String(integration.access_token_secret_id));
+    if(cached)return {accessToken:cached,integration};
+  }
+
+  return await database().begin(async(tx:any)=>{
+    // Lock membership first, matching the Gmail OAuth callback and sync persistence lock order.
+    const membership=await tx.unsafe(
+      "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid for share",
+      [userId,workspaceId]
     );
-    const newId = String(rows[0].id);
-    if (integration.access_token_secret_id) {
-      await tx.unsafe("delete from vault.secrets where id = $1::uuid", [String(integration.access_token_secret_id)]);
+    if(!membership.length)throw new Error("workspace_access_revoked");
+
+    // This is the same integration row Calendar locks before refreshing its Google token.
+    const rows=await tx.unsafe(
+      "select id,account_email,refresh_token_secret_id,access_token_secret_id,access_token_expires_at,status from private.gmail_integrations where user_id=$1::uuid and provider='google' and workspace_id=$2::uuid for update",
+      [userId,workspaceId]
+    );
+    const currentRow=rows[0];
+    if(!currentRow||currentRow.status!=="connected")return null;
+
+    if(currentRow.access_token_secret_id&&currentRow.access_token_expires_at&&new Date(currentRow.access_token_expires_at).getTime()>Date.now()+120000){
+      const cached=await tx.unsafe("select decrypted_secret from vault.decrypted_secrets where id=$1::uuid",[String(currentRow.access_token_secret_id)]);
+      const token=cached[0]?.decrypted_secret?String(cached[0].decrypted_secret):null;
+      if(token)return {accessToken:token,integration:currentRow};
+    }
+
+    if(!currentRow.refresh_token_secret_id){
+      await tx.unsafe("update private.gmail_integrations set status='needs_reauth',last_error='refresh_token_unavailable',updated_at=now() where id=$1::uuid",[String(currentRow.id)]);
+      return null;
+    }
+    const refreshRows=await tx.unsafe("select decrypted_secret from vault.decrypted_secrets where id=$1::uuid",[String(currentRow.refresh_token_secret_id)]);
+    const refresh=refreshRows[0]?.decrypted_secret?String(refreshRows[0].decrypted_secret):null;
+    if(!refresh){
+      await tx.unsafe("update private.gmail_integrations set status='needs_reauth',last_error='refresh_token_unavailable',updated_at=now() where id=$1::uuid",[String(currentRow.id)]);
+      return null;
+    }
+
+    const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{
+      method:"POST",
+      headers:{"Content-Type":"application/x-www-form-urlencoded"},
+      body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:refresh,grant_type:"refresh_token"}),
+      signal:AbortSignal.timeout(15000)
+    });
+    const tokenData=await tokenResponse.json().catch(()=>({}));
+    if(!tokenResponse.ok||!tokenData.access_token){
+      if(tokenData?.error==="invalid_grant"){
+        await tx.unsafe("update private.gmail_integrations set status='needs_reauth',last_error='google_refresh_invalid_grant',updated_at=now() where id=$1::uuid",[String(currentRow.id)]);
+        return null;
+      }
+      throw new Error("google_token_refresh_failed");
+    }
+
+    const created=await tx.unsafe(
+      "select vault.create_secret($1,$2,$3) as id",
+      [String(tokenData.access_token),"gmail-access-"+crypto.randomUUID(),"Short-lived Gmail access token"]
+    );
+    const newId=String(created[0].id);
+    const newRefreshId=tokenData.refresh_token
+      ?String((await tx.unsafe("select vault.create_secret($1,$2,$3) as id",[String(tokenData.refresh_token),"gmail-refresh-"+crypto.randomUUID(),"Google Gmail refresh token"]))[0].id)
+      :null;
+    if(currentRow.access_token_secret_id){
+      await tx.unsafe("delete from vault.secrets where id=$1::uuid",[String(currentRow.access_token_secret_id)]);
+    }
+    if(newRefreshId&&currentRow.refresh_token_secret_id){
+      await tx.unsafe("delete from vault.secrets where id=$1::uuid",[String(currentRow.refresh_token_secret_id)]);
     }
     await tx.unsafe(
-      "update private.gmail_integrations set access_token_secret_id=$1::uuid, access_token_expires_at=now()+($2::int * interval '1 second'), status='connected', last_error=null, updated_at=now() where id=$3::uuid",
-      [newId, expiresIn, String(integration.id)],
+      "update private.gmail_integrations set access_token_secret_id=$1::uuid,refresh_token_secret_id=coalesce($2::uuid,refresh_token_secret_id),access_token_expires_at=now()+($3::int*interval '1 second'),status='connected',last_error=null,updated_at=now() where id=$4::uuid and user_id=$5::uuid and workspace_id=$6::uuid",
+      [newId,newRefreshId,Number(tokenData.expires_in??3600),String(currentRow.id),userId,workspaceId]
     );
-    integration.access_token_secret_id = newId;
+    return {
+      accessToken:String(tokenData.access_token),
+      integration:{...currentRow,access_token_secret_id:newId,access_token_expires_at:new Date(Date.now()+Number(tokenData.expires_in??3600)*1000).toISOString(),status:"connected"}
+    };
   });
 }
 function decodeBase64Url(value: string) {
@@ -117,36 +179,23 @@ async function sync(req: Request, body: any) {
   const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET");
   if (!clientId || !clientSecret) return json({ error: "google_oauth_not_configured" }, 503);
 
-  let accessToken: string | null = null;
-  const expiry = integration.access_token_expires_at ? new Date(integration.access_token_expires_at).getTime() : 0;
-  if (integration.access_token_secret_id && expiry > Date.now() + 120000) {
-    accessToken = await secretById(String(integration.access_token_secret_id));
+  let tokenResult:{accessToken:string,integration:any}|null;
+  try {
+    tokenResult=await getAccessToken(integration,user.id,workspaceId,clientId,clientSecret);
+  } catch(error) {
+    if(error instanceof Error&&error.message==="workspace_access_revoked")return json({error:"workspace_access_denied"},403);
+    if(error instanceof Error&&error.message==="google_token_refresh_failed")return json({error:"google_token_refresh_failed",message:"Google временно не смог обновить доступ. Попробуй позже."},502);
+    throw error;
   }
-  if (!accessToken) {
-    const refreshToken = await secretById(String(integration.refresh_token_secret_id));
-    if (!refreshToken) {
-      await sql.unsafe("update private.gmail_integrations set status='needs_reauth', last_error='refresh_token_unavailable', updated_at=now() where id=$1::uuid", [String(integration.id)]);
-      return json({ error: "gmail_reauthorization_required" }, 409);
-    }
-    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken, grant_type: "refresh_token" }),
-    });
-    const tokenData = await tokenResponse.json();
-    if (!tokenResponse.ok || !tokenData.access_token) {
-      await sql.unsafe("update private.gmail_integrations set status='needs_reauth', last_error='google_token_refresh_failed', updated_at=now() where id=$1::uuid", [String(integration.id)]);
-      return json({ error: "gmail_reauthorization_required", message: "Google просит повторно подключить аккаунт." }, 409);
-    }
-    accessToken = String(tokenData.access_token);
-    await replaceAccessSecret(integration, accessToken, Number(tokenData.expires_in ?? 3600));
-  }
+  if(!tokenResult)return json({error:"gmail_reauthorization_required"},409);
+  const accessToken=tokenResult.accessToken;
+  Object.assign(integration,tokenResult.integration);
 
   const listResponse = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages?q=newer_than%3A30d&maxResults=25", {
     headers: { Authorization: "Bearer " + accessToken },
   });
   if (listResponse.status === 401) {
-    await sql.unsafe("update private.gmail_integrations set status='needs_reauth', last_error='gmail_api_unauthorized', updated_at=now() where id=$1::uuid", [String(integration.id)]);
+    await sql.unsafe("update private.gmail_integrations set status='needs_reauth', last_error='gmail_api_unauthorized', updated_at=now() where id=$1::uuid and access_token_secret_id=$2::uuid", [String(integration.id),String(integration.access_token_secret_id)]);
     return json({ error: "gmail_reauthorization_required" }, 409);
   }
   const listData = await listResponse.json();
@@ -176,8 +225,15 @@ async function sync(req: Request, body: any) {
     };
   }));
   const valid = messages.filter(Boolean) as any[];
-  await sql.begin(async (tx: any) => {
-    for (const m of valid) {
+  try {
+    await sql.begin(async (tx: any) => {
+      // Hold membership stable through persistence; revocation before this point aborts the sync transaction.
+      const currentMembership = await tx.unsafe(
+        "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid for share",
+        [user.id, workspaceId],
+      );
+      if (!currentMembership.length) throw new Error("workspace_access_revoked");
+      for (const m of valid) {
       await tx.unsafe(
         "insert into private.gmail_messages (integration_id, gmail_message_id, thread_id, internal_date, from_address, to_addresses, cc_addresses, subject, snippet, body_text, label_ids, is_read, synced_at) " +
         "values ($1::uuid,$2,$3,nullif($4,'')::timestamptz,$5,$6::text[],$7::text[],$8,$9,$10,$11::text[],$12,now()) " +
@@ -185,8 +241,14 @@ async function sync(req: Request, body: any) {
         [String(integration.id),m.id,m.thread,m.date ?? "",m.from,m.to,m.cc,m.subject,m.snippet,m.body,m.labels,m.isRead],
       );
     }
-    await tx.unsafe("update private.gmail_integrations set last_sync_at=now(), last_error=null, updated_at=now() where id=$1::uuid", [String(integration.id)]);
-  });
+      await tx.unsafe("update private.gmail_integrations set last_sync_at=now(), last_error=null, updated_at=now() where id=$1::uuid", [String(integration.id)]);
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "workspace_access_revoked") {
+      return json({ error: "workspace_access_denied" }, 403);
+    }
+    throw error;
+  }
   return json({ ok: true, account: String(integration.account_email ?? ""), found: ids.length, synced: valid.length, window: "30 days", limit: 25 });
 }
 Deno.serve(async (req: Request) => {
