@@ -145,6 +145,12 @@ async function callback(req: Request) {
   }
   try {
     await database().begin(async (tx: any) => {
+      // Re-check membership at commit time: the user may have been removed while Google consent was open.
+      const membership = await tx.unsafe(
+        "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid for share",
+        [consumed.userId, consumed.workspaceId],
+      );
+      if (!membership.length) throw new Error("workspace_access_revoked");
       const existing = await tx.unsafe(
         "select id, refresh_token_secret_id, access_token_secret_id from private.gmail_integrations where user_id = $1::uuid and provider = 'google' and workspace_id = $2::uuid for update",
         [consumed.userId, consumed.workspaceId],
@@ -167,7 +173,10 @@ async function callback(req: Request) {
         [consumed.userId, consumed.workspaceId, email, refreshId, accessId, Number(tokenData.expires_in ?? 3600), scopes],
       );
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === "workspace_access_revoked") {
+      return html("Доступ к рабочему пространству закрыт", "Пока вы находились на странице Google, доступ к этому рабочему пространству был отозван. Gmail не подключён.", false);
+    }
     return html("Не удалось сохранить подключение", "Авторизация Google прошла, но сохранить защищённые данные не удалось. Повторите попытку позже.", false);
   }
   return html("Gmail подключён", "Аккаунт " + email + " успешно связан с Business Jarvis. Доступ разрешён только для чтения почты.", true);
