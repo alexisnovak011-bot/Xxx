@@ -1,0 +1,27 @@
+name: Agent worker membership finalize guard proposal
+
+on:
+  push:
+    branches:
+      - proposal/agent-worker-membership-finalize-guard
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'supabase/functions/jarvis-agent-worker/**'
+      - 'supabase/migrations/20261208210000_agent_worker_membership_finalize_guard.sql'
+      - 'tests/agent-worker-membership-finalize-guard.test.mjs'
+      - '.github/workflows/agent-worker-membership-finalize-guard-proposal.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  source-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/agent-worker-membership-finalize-guard.test.mjs
