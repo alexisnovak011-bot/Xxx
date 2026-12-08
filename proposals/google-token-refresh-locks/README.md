@@ -35,8 +35,9 @@ Both functions serialize refresh on the same Google integration row. Calendar do
 
 - The branch includes the existing Calendar diagnostic sanitizer tests and Gmail Sync membership-guard tests.
 - A new source-level test suite covers row-lock ordering, post-lock token rechecks, shared integration-row serialization, error classification, Vault write ordering, optional refresh-token rotation, and stale Gmail 401 handling.
-- GitHub Actions run `48129059786` passed: all 20 Node source tests passed and Deno 2.9.8 successfully typechecked both changed Edge Functions. An earlier Deno run caught an implicit-`any` parameter in the sanitizer; the parameter was typed as `unknown`, and the rerun passed.
-- PostgreSQL transaction/concurrency tests and authenticated Google API end-to-end testing remain unverified.
+- GitHub Actions run `48129610010` passed: all 23 Node and PostgreSQL lock-simulation tests passed, and Deno 2.9.8 successfully typechecked both changed Edge Functions. The PostgreSQL tests verify that Calendar and Gmail Sync serialize on one integration row and that membership revocation waits for an in-flight Gmail refresh lock.
+- An earlier Deno run caught an implicit-`any` parameter in the sanitizer; the parameter was typed as `unknown`, and the rerun passed.
+- The PostgreSQL tests use isolated mock tables, not the live Supabase schema or Vault. Authenticated Google API end-to-end testing and a full disposable Supabase integration test remain unverified.
 - No Google token refresh, Gmail API request, Calendar API request, Vault write, database mutation, or deployment was performed while preparing this proposal.
 
 ## Limitations and deployment constraints
