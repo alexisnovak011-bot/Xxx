@@ -117,30 +117,5 @@ async function run(req:Request){
  const events=(d.items??[]).filter((e:any)=>e.status!=="cancelled").map((e:any)=>({id:String(e.id??""),summary:String(e.summary??"Без названия"),start:e.start?.dateTime??e.start?.date??null,end:e.end?.dateTime??e.end?.date??null,location:e.location?String(e.location):null,htmlLink:e.htmlLink?String(e.htmlLink):null}));
  return out({connected:true,account_email:i.account_email,read_only:true,events});
 }
-async function run(req:Request){const uid=await user(req);if(!uid)return out({error:"unauthorized"},401);const body=await req.json().catch(()=>({}));const rows=await sql().unsafe("select id,account_email,refresh_token_secret_id,access_token_secret_id,access_token_expires_at,granted_scopes,status from private.gmail_integrations where user_id=$1::uuid and provider='google' limit 1",[uid]);const i=rows[0];if(!i||i.status!=="connected")return out({connected:false,needs_reauth:true,reason:"google_account_not_connected"});const scopes=Array.isArray(i.granted_scopes)?i.granted_scopes:[];if(!scopes.includes(S))return out({connected:false,needs_reauth:true,reason:"calendar_scope_not_granted",account_email:i.account_email});if(body.action==="status")return out({connected:true,account_email:i.account_email,read_only:true});if(body.action!=="list")return out({error:"unknown_action"},400);
-let token:string|null;try{token=await accessToken(i,uid);}catch(e){console.error("JARVIS_CALENDAR_TOKEN_REFRESH_ERROR",e instanceof Error?e.message:String(e));return out({error:"google_token_refresh_failed",message:"Google временно не смог обновить доступ. Повтори попытку позже."},502);}if(!token)return out({connected:false,needs_reauth:true,reason:"google_reauthorization_required"},409);
-const now=new Date();const p=new URLSearchParams({maxResults:"30",singleEvents:"true",orderBy:"startTime",timeMin:now.toISOString(),timeMax:new Date(now.getTime()+30*24*60*60*1000).toISOString()});const r=await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events?"+p,{headers:{Authorization:"Bearer "+token}});
-const d=await r.json().catch(()=>({}));
-if(!r.ok){
- const googleError=d?.error??{};
- const reasons=Array.isArray(googleError.errors)
-  ?googleError.errors.map((x:any)=>String(x?.reason??"")).filter(Boolean).slice(0,3)
-  :[];
- const diagnostic={
-  provider:"google_calendar",
-  http_status:r.status,
-  google_code:googleError.code??null,
-  google_status:googleError.status??null,
-  reasons,
-  message:sanitizeProviderMessage(googleError.message),
- };
- console.error("JARVIS_CALENDAR_PROVIDER_ERROR",JSON.stringify(diagnostic));
- return out({
-  error:"google_calendar_api_error",
-  provider_status:r.status,
-  provider_reason:reasons[0]??null,
-  message:diagnostic.message
- },502);
-}
-const events=(d.items??[]).filter((e:any)=>e.status!=="cancelled").map((e:any)=>({id:String(e.id??""),summary:String(e.summary??"Без названия"),start:e.start?.dateTime??e.start?.date??null,end:e.end?.dateTime??e.end?.date??null,location:e.location?String(e.location):null,htmlLink:e.htmlLink?String(e.htmlLink):null}));return out({connected:true,account_email:i.account_email,read_only:true,events});}
+
 Deno.serve(async(req:Request)=>{if(req.method==="OPTIONS")return new Response("ok",{headers:cors});if(req.method!=="POST")return out({error:"method_not_allowed"},405);try{return await run(req);}catch(e){if(e instanceof Error&&e.message==="workspace_access_denied")return out({error:"workspace_access_denied"},403);return out({error:"internal_error",message:e instanceof Error?e.message:"internal_error"},500);}});
