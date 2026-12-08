@@ -1,4 +1,4 @@
-name: Agent worker membership finalize guard proposal
+name: Agent worker membership finalize guard proposal v2
 
 on:
   push:
