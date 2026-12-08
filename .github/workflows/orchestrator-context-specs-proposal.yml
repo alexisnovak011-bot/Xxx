@@ -1,4 +1,4 @@
-name: Orchestrator context specs proposal checks
+name: Orchestrator context specs proposal checks v2
 # Source-only CI: does not connect to Supabase or invoke Yandex APIs.
 
 on:
