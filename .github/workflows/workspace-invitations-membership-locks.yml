@@ -1,4 +1,4 @@
-name: Workspace invitations membership-lock proposal
+name: Workspace invitations membership-lock proposal v2
 on:
   push:
     branches:
