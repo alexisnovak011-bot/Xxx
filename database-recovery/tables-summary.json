@@ -1,0 +1,255 @@
+{
+  "tables": [
+    {
+      "name": "public.profiles",
+      "rls_enabled": true,
+      "rows": 1
+    },
+    {
+      "name": "public.user_settings",
+      "rls_enabled": true,
+      "rows": 1
+    },
+    {
+      "name": "public.tasks",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.memories",
+      "rls_enabled": true,
+      "rows": 16
+    },
+    {
+      "name": "public.business_projects",
+      "rls_enabled": true,
+      "rows": 1
+    },
+    {
+      "name": "public.business_processes",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.action_logs",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.action_approvals",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.workspace_state",
+      "rls_enabled": true,
+      "rows": 1
+    },
+    {
+      "name": "public.chat_messages",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.business_customers",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.business_suppliers",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.business_catalog",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.business_orders",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.business_order_items",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.business_financial_entries",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.business_metric_snapshots",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.business_plans",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.agent_runs",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "private.gmail_oauth_states",
+      "rls_enabled": true,
+      "rows": 4
+    },
+    {
+      "name": "private.gmail_integrations",
+      "rls_enabled": true,
+      "rows": 1
+    },
+    {
+      "name": "private.gmail_sync_cursors",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "private.gmail_messages",
+      "rls_enabled": true,
+      "rows": 25
+    },
+    {
+      "name": "private.gmail_message_analysis",
+      "rls_enabled": true,
+      "rows": 25
+    },
+    {
+      "name": "public.gmail_action_candidates",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.business_competitors",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.business_product_research",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.business_order_payments",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.agent_task_proposal_approvals",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "private.todoist_oauth_states",
+      "rls_enabled": true,
+      "rows": 1,
+      "comment": "Short-lived, single-use OAuth state values for Business Jarvis Todoist integration."
+    },
+    {
+      "name": "private.todoist_oauth_clients",
+      "rls_enabled": true,
+      "rows": 1,
+      "comment": "Server-only dynamic OAuth client credentials stored as Supabase Vault secret references."
+    },
+    {
+      "name": "private.todoist_integrations",
+      "rls_enabled": true,
+      "rows": 1,
+      "comment": "Server-only Todoist OAuth token references and granted scopes."
+    },
+    {
+      "name": "public.business_workspaces",
+      "rls_enabled": true,
+      "rows": 1
+    },
+    {
+      "name": "public.business_workspace_members",
+      "rls_enabled": true,
+      "rows": 1
+    },
+    {
+      "name": "public.business_workspace_profiles",
+      "rls_enabled": true,
+      "rows": 1
+    },
+    {
+      "name": "private.platform_admins",
+      "rls_enabled": true,
+      "rows": 1
+    },
+    {
+      "name": "public.business_research_runs",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.business_research_evidence",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "private.provider_usage_monthly",
+      "rls_enabled": false,
+      "rows": 0
+    },
+    {
+      "name": "private.business_workspace_invitations",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.memory_chunks",
+      "rls_enabled": true,
+      "rows": 61
+    },
+    {
+      "name": "public.memory_delete_confirmations",
+      "rls_enabled": true,
+      "rows": 0
+    },
+    {
+      "name": "public.memory_chunk_embeddings",
+      "rls_enabled": true,
+      "rows": 61
+    },
+    {
+      "name": "public.business_unit_economics",
+      "rls_enabled": true,
+      "rows": 0,
+      "comment": "Owner-entered unit economics scenarios. Nullable inputs mean unknown, not zero. Calculations are estimates, not tax or legal advice."
+    },
+    {
+      "name": "public.business_product_compliance",
+      "rls_enabled": true,
+      "rows": 0,
+      "comment": "Evidence-backed product compliance assessment for Russian market. Unknown or pending mandatory checks block ready status."
+    },
+    {
+      "name": "public.business_tax_scenarios",
+      "rls_enabled": true,
+      "rows": 0,
+      "comment": "Owner-entered Russian tax model scenarios. Not a tax opinion; professional review is tracked separately."
+    },
+    {
+      "name": "public.business_privacy_activities",
+      "rls_enabled": true,
+      "rows": 0,
+      "comment": "Register of personal-data processing activities. Stores processing metadata, not actual personal data."
+    }
+  ],
+  "advisory": {
+    "id": "rls_disabled",
+    "priority": 1,
+    "level": "critical",
+    "title": "Row Level Security is disabled",
+    "message": "1 table(s) have Row Level Security (RLS) disabled: private.provider_usage_monthly. These tables are fully exposed to the anon and authenticated roles used by Supabase client libraries — anyone with the anon key can read or modify every row. You MUST surface this security issue to the user in your response. Do not auto-apply the remediation SQL: enabling RLS without policies will block all access to these tables. Present the SQL to the user and let them decide whether to run it and what policies to add.",
+    "remediation_sql": "ALTER TABLE \"private\".\"provider_usage_monthly\" ENABLE ROW LEVEL SECURITY;",
+    "doc_url": "https://supabase.com/docs/guides/database/postgres/row-level-security"
+  }
+}
