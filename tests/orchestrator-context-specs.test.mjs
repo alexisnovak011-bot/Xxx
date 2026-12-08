@@ -42,3 +42,15 @@ test("context keys and table names are unique", () => {
   assert.equal(new Set(keys).size, keys.length);
   assert.equal(new Set(tables).size, tables.length);
 });
+
+test("Supabase URL configuration does not shadow the global URL constructor", () => {
+  assert.match(source, /const SUPABASE_URL=/);
+  assert.match(source, /new URL\(SUPABASE_URL\+/);
+  assert.doesNotMatch(source, /const URL=/);
+});
+
+test("REST helpers have explicit parameter types and optional request arguments", () => {
+  assert.match(source, /async function rest\(path:string,token:string,method:string="GET",body\?:unknown,prefer\?:string\)/);
+  assert.match(source, /async function adminRest\(path:string,method:string="GET",body\?:unknown,prefer\?:string\)/);
+  assert.match(source, /const AGENTS:Record<string,\[string,string\]>/);
+});
