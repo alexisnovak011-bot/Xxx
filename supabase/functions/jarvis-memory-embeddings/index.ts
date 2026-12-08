@@ -116,19 +116,24 @@ Deno.serve(async (req: Request) => {
         p_limit: limit,
       });
       let indexed = 0;
+      let skipped = 0;
       let totalTokens = 0;
       const versions = new Set<string>();
       for (const chunk of (Array.isArray(chunks) ? chunks : [])) {
         const content = String(chunk.content ?? "").trim();
         if (!content) continue;
         const result = await embed(content, DOC_URI);
-        await adminRequest("jarvis_save_memory_chunk_embedding_for_worker", {
+        const saved = await adminRequest("jarvis_save_memory_chunk_embedding_for_worker", {
           p_token: workerToken,
           p_user_id: chunk.user_id,
           p_memory_chunk_id: chunk.memory_chunk_id,
           p_model_id: DOC_MODEL,
           p_embedding: `[${result.vector.join(",")}]`,
         });
+        if (saved !== true) {
+          skipped++;
+          continue;
+        }
         indexed++;
         totalTokens += result.numTokens;
         versions.add(result.modelVersion);
@@ -137,6 +142,7 @@ Deno.serve(async (req: Request) => {
         ok: true,
         action: "index_worker",
         indexed,
+        skipped,
         totalTokens,
         model: DOC_MODEL,
         modelVersions: [...versions],
@@ -152,23 +158,28 @@ Deno.serve(async (req: Request) => {
       const limit = Math.min(Math.max(Number(body?.limit ?? 5), 1), 10);
       const chunks = await supabaseRequest("list_memory_chunks_for_embedding", token, { p_limit: limit });
       let indexed = 0;
+      let skipped = 0;
       let totalTokens = 0;
       const versions = new Set<string>();
       for (const chunk of (Array.isArray(chunks) ? chunks : [])) {
         const content = String(chunk.content ?? "").trim();
         if (!content) continue;
         const result = await embed(content, DOC_URI);
-        await supabaseRequest("save_memory_chunk_embedding", token, {
+        const saved = await supabaseRequest("save_memory_chunk_embedding", token, {
           p_memory_chunk_id: chunk.memory_chunk_id,
           p_model_id: DOC_MODEL,
           p_embedding: `[${result.vector.join(",")}]`,
         });
+        if (saved !== true) {
+          skipped++;
+          continue;
+        }
         indexed++;
         totalTokens += result.numTokens;
         versions.add(result.modelVersion);
       }
       return reply({
-        ok: true, action, indexed, totalTokens,
+        ok: true, action, indexed, skipped, totalTokens,
         model: DOC_MODEL, modelVersions: [...versions],
         remainingBatchHint: indexed === limit,
         userId: user.id,
