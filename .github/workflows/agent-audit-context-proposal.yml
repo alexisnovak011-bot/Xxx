@@ -1,4 +1,4 @@
-name: Agent audit context proposal checks
+name: Agent audit context proposal checks v2
 # Source-only CI: does not connect to Supabase or invoke paid AI providers.
 
 on:
