@@ -1,4 +1,4 @@
-name: Chat persistence proposal checks
+name: Chat persistence proposal checks v2
 # Source-only CI: does not connect to Supabase or invoke paid AI providers.
 
 on:
