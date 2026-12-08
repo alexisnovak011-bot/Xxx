@@ -3,7 +3,7 @@ const U=Deno.env.get("SUPABASE_URL")??"https://lyjmpimrdxcowqzflpbt.supabase.co"
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json; charset=utf-8"};
 let db:any=null;function sql(){const u=Deno.env.get("SUPABASE_DB_URL");if(!u)throw Error("database_configuration_missing");if(!db)db=postgres(u,{max:1,prepare:false});return db;}
 function out(x:unknown,s=200){return new Response(JSON.stringify(x),{status:s,headers:cors});}
-function sanitizeProviderMessage(value){
+function sanitizeProviderMessage(value:unknown){
  return String(value??"Google Calendar API error")
   .replace(/[\u0000-\u001f\u007f]+/g," ")
   .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,"[redacted-email]")
