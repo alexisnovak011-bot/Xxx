@@ -32,3 +32,26 @@ test("workspace and project IDs are validated as UUIDs before SQL casts", () => 
   assert.match(source, /const uuidPattern = \/\^\[0-9a-f\]\{8\}/);
   assert.match(source, /if \(projectId && !uuidPattern\.test\(projectId\)\)/);
 });
+
+test("provider quota reservation is guarded by the current membership and active-run locks", () => {
+  const start = source.indexOf("const quota: any = await database().begin");
+  const end = source.indexOf("const searchResponse", start);
+  const transaction = source.slice(start, end);
+  assert.match(transaction, /business_workspace_members[\s\S]*?for share/i);
+  assert.match(transaction, /private\.reserve_provider_credit/);
+  assert.ok(transaction.indexOf("business_workspace_members") < transaction.indexOf("private.reserve_provider_credit"));
+  assert.match(transaction, /status='running' for update/);
+  assert.doesNotMatch(source, /async function reserveCredit/);
+});
+
+test("evidence and completion are saved atomically only after membership is rechecked", () => {
+  const start = source.indexOf("const persisted: any = await database().begin");
+  const end = source.indexOf("if (persisted.error", start);
+  const transaction = source.slice(start, end);
+  assert.match(transaction, /business_workspace_members[\s\S]*?for share/i);
+  assert.match(transaction, /business_research_evidence/);
+  assert.match(transaction, /jsonb_to_recordset/);
+  assert.match(transaction, /update public\.business_research_runs set status='completed'/);
+  assert.ok(transaction.indexOf("business_workspace_members") < transaction.indexOf("business_research_evidence"));
+  assert.doesNotMatch(source, /adminRest\("business_research_evidence"/);
+});
