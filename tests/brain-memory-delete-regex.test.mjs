@@ -38,3 +38,7 @@ test("does not treat unrelated replies as deletion confirmation", () => {
   assert.equal(isMemoryDeleteConfirmation("Да, продолжай работу"), false);
   assert.equal(isMemoryDeleteConfirmation("Не удаляй"), false);
 });
+
+test("durable memory scopes are narrowed to the supported owner/workspace values", () => {
+  assert.match(source, /scope: item\.scope === "owner" \? "owner" as const : "workspace" as const/);
+});
