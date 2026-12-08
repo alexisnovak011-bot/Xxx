@@ -6,9 +6,10 @@ const sourcePath = new URL("../proposals/jarvis-calendar-diagnostics/index.ts", 
 
 async function getSanitizer() {
   const source = await readFile(sourcePath, "utf8");
-  const match = source.match(/function sanitizeProviderMessage\(value\)\{[\s\S]*?\n\}/);
+  const match = source.match(/function sanitizeProviderMessage\(value(?::unknown)?\)\{[\s\S]*?\n\}/);
   assert.ok(match, "sanitizer function exists");
-  return new Function(`${match[0]}; return sanitizeProviderMessage;`)();
+  const functionSource = match[0].replace("value:unknown", "value");
+  return new Function(`${functionSource}; return sanitizeProviderMessage;`)();
 }
 
 test("provider diagnostics redact email addresses and bearer/access tokens", async () => {
