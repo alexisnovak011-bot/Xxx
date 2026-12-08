@@ -23,7 +23,7 @@ Three SQL migrations are included for review only. They have not been applied.
 
 The workflow `.github/workflows/combined-regression-audit.yml` runs:
 
-1. All 19 source-level Node regression test files
+1. All 19 Node regression test files, including PostgreSQL-backed plan-draft atomicity/idempotency checks
 2. PostgreSQL 16 simulations for concurrent Todoist and Google token refresh locking
 3. Deno typechecking for all 16 changed Edge Functions
 
@@ -33,9 +33,9 @@ This validates that the selected source changes and tests coexist in one branch.
 
 ## Known gaps that intentionally remain
 
-- Plan Builder atomic save still lacks a stable request idempotency key. A client retry after a committed save but lost response can still create a duplicate plan; do not deploy that proposal until this is addressed.
+- Plan Builder now carries a stable per-request key in session storage, persists it under a workspace/project-scoped unique index, returns an existing draft on retry, and forces status to `draft` in SQL. A PostgreSQL 16 isolated-database test now covers retry deduplication and rollback. It still needs execution against a disposable Supabase clone and authenticated browser testing before any rollout.
 - Calendar's historical Google 502 root cause remains unknown. Sanitized diagnostics help identify it but do not establish the upstream cause.
-- PostgreSQL tests use isolated mock schemas. The three Supabase migrations still need disposable-project schema execution, SQL integration tests, and concurrency validation.
+- PostgreSQL tests use isolated schemas. The Plan Builder migration now has a PostgreSQL 16 integration test; the agent-worker and user-action membership migrations still need disposable-project schema execution, SQL integration tests, and concurrency validation against the actual Supabase schema.
 - No authenticated browser/database end-to-end test has been run for chat persistence.
 - No real Gmail, Google Calendar, Todoist, Yandex, Tavily, or other provider API calls were made.
 - No live personal email, calendar event, task, or memory data was read or changed.
