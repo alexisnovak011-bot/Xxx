@@ -38,7 +38,7 @@ test("caller identity, project workspace and audit action type are validated", (
 test("Edge Function validates and checks the idempotency key before calling Yandex", () => {
   assert.match(source, /body\.idempotency_key/);
   assert.match(source, /business_plans\?[\s\S]*?idempotency_key/);
-  assert.ok(source.indexOf("idempotency_key") < source.indexOf("YANDEX_API_KEY"));
+  assert.ok(source.indexOf("idempotency_key") < source.indexOf("https://ai.api.cloud.yandex.net"));
   assert.match(source, /p_idempotency_key:idempotencyKey/);
   assert.match(source, /saved\.was_existing===true/);
 });
@@ -174,4 +174,25 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
     await admin.unsafe('DROP DATABASE IF EXISTS "' + dbName + '" WITH (FORCE)').catch(()=>{});
     await admin.end({ timeout: 5 });
   }
+});
+
+test("static Render HTML matches both embedded app and web interfaces", () => {
+  const extract = (content) => {
+    const marker = "const html = ";
+    const markerIndex = content.indexOf(marker);
+    assert.ok(markerIndex >= 0, "missing embedded HTML");
+    const start = content.indexOf('"', markerIndex + marker.length);
+    let end = start + 1, escaped = false;
+    for (; end < content.length; end++) {
+      const char = content[end];
+      if (escaped) { escaped = false; continue; }
+      if (char === "\\\\") { escaped = true; continue; }
+      if (char === '"') break;
+    }
+    return JSON.parse(content.slice(start, end + 1));
+  };
+  const web = readFileSync("supabase/functions/business-jarvis-web/index.ts", "utf8");
+  const app = readFileSync("supabase/functions/business-jarvis-app/index.ts", "utf8");
+  assert.equal(extract(web), ui);
+  assert.equal(extract(app), ui);
 });
