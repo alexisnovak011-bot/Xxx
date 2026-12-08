@@ -1,4 +1,4 @@
-name: Google token refresh locks proposal v5
+name: Google token refresh locks proposal v6
 
 on:
   push:
@@ -12,6 +12,7 @@ on:
       - 'supabase/functions/jarvis-gmail-sync/**'
       - 'tests/calendar-diagnostics-sanitization.test.mjs'
       - 'tests/google-token-refresh-locks.test.mjs'
+      - 'tests/google-token-refresh-postgres.test.mjs'
       - 'tests/gmail-sync-membership-guard.test.mjs'
       - '.github/workflows/google-token-refresh-locks.yml'
 
@@ -21,12 +22,28 @@ permissions:
 jobs:
   source-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test tests/calendar-diagnostics-sanitization.test.mjs tests/google-token-refresh-locks.test.mjs tests/gmail-sync-membership-guard.test.mjs
+      - run: npm install --no-save postgres@3.4.5
+      - run: node --test tests/calendar-diagnostics-sanitization.test.mjs tests/google-token-refresh-locks.test.mjs tests/gmail-sync-membership-guard.test.mjs tests/google-token-refresh-postgres.test.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
