@@ -74,8 +74,8 @@ test("Gmail intelligence holds membership lock across AI provider call and persi
   const end = gmailIntelligence.indexOf("\n    });", start);
   const block = gmailIntelligence.slice(start, end);
   assert.match(block, /business_workspace_members[\s\S]*?for share/);
-  assert.match(block, /analyzeBatch\\(rows\\)/);
-  assert.match(block, /insert into private\\.gmail_message_analysis/);
+  assert.ok(block.includes("analyzeBatch(rows)"));
+  assert.ok(block.includes("insert into private.gmail_message_analysis"));
   assert.ok(block.indexOf("for share") < block.indexOf("analyzeBatch(rows)"));
   assert.ok(block.indexOf("analyzeBatch(rows)") < block.indexOf("insert into private.gmail_message_analysis"));
 });
@@ -85,7 +85,7 @@ test("Web research rechecks and locks membership before service-role evidence pe
   const end = webResearch.indexOf("\n    });", start);
   const block = webResearch.slice(start, end);
   assert.match(block, /business_workspace_members[\s\S]*?for share/);
-  assert.match(block, /insert into public\\.business_research_evidence/);
-  assert.match(block, /update public\\.business_research_runs/);
+  assert.ok(block.includes("insert into public.business_research_evidence"));
+  assert.ok(block.includes("update public.business_research_runs"));
   assert.ok(block.indexOf("for share") < block.indexOf("insert into public.business_research_evidence"));
 });
