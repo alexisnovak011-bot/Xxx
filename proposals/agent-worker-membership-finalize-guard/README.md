@@ -42,5 +42,7 @@ Source regression tests cover worker-token validation, membership row locks, can
 - The first GitHub Actions run executed the eight source tests; seven passed and one failed because the assertion expected a space after `if`, while the source intentionally uses compact formatting. This was a test assertion issue, not a production/runtime failure.
 - The assertion was corrected to accept optional whitespace. The test file now contains eight regression tests.
 - A fresh read-only source validation against the current branch passed 9/9 structural checks, including provider-call gating, transactional membership locks, result cancellation on revocation, service-role-only grants, guarded worker RPC usage, and removal of the direct completion PATCH.
-- GitHub Actions has not yet been confirmed green on the corrected commit. Deno typecheck, migration execution against a disposable database, and authenticated end-to-end testing remain unverified.
+- GitHub Actions run `48119188382` passed on the corrected source/test commit `822694df82d13ffcbb71e4f3751fe28b1fd18118`. The later changes were documentation-only; the worker source, migration, and regression tests were unchanged.
+- A fresh read-only comparison with the live `private.enqueue_agent_child_job` confirmed the same advisory-lock → parent-row `FOR UPDATE` ordering used by the guarded wrapper. This checks lock-order consistency only; it is not a concurrency test.
+- Deno typecheck, migration execution against a disposable database, SQL integration, and authenticated end-to-end testing remain unverified.
 - Production remains untouched.
