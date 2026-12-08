@@ -176,8 +176,15 @@ async function sync(req: Request, body: any) {
     };
   }));
   const valid = messages.filter(Boolean) as any[];
-  await sql.begin(async (tx: any) => {
-    for (const m of valid) {
+  try {
+    await sql.begin(async (tx: any) => {
+      // Hold membership stable through persistence; revocation before this point aborts the sync transaction.
+      const currentMembership = await tx.unsafe(
+        "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid for share",
+        [user.id, workspaceId],
+      );
+      if (!currentMembership.length) throw new Error("workspace_access_revoked");
+      for (const m of valid) {
       await tx.unsafe(
         "insert into private.gmail_messages (integration_id, gmail_message_id, thread_id, internal_date, from_address, to_addresses, cc_addresses, subject, snippet, body_text, label_ids, is_read, synced_at) " +
         "values ($1::uuid,$2,$3,nullif($4,'')::timestamptz,$5,$6::text[],$7::text[],$8,$9,$10,$11::text[],$12,now()) " +
@@ -185,8 +192,14 @@ async function sync(req: Request, body: any) {
         [String(integration.id),m.id,m.thread,m.date ?? "",m.from,m.to,m.cc,m.subject,m.snippet,m.body,m.labels,m.isRead],
       );
     }
-    await tx.unsafe("update private.gmail_integrations set last_sync_at=now(), last_error=null, updated_at=now() where id=$1::uuid", [String(integration.id)]);
-  });
+      await tx.unsafe("update private.gmail_integrations set last_sync_at=now(), last_error=null, updated_at=now() where id=$1::uuid", [String(integration.id)]);
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "workspace_access_revoked") {
+      return json({ error: "workspace_access_denied" }, 403);
+    }
+    throw error;
+  }
   return json({ ok: true, account: String(integration.account_email ?? ""), found: ids.length, synced: valid.length, window: "30 days", limit: 25 });
 }
 Deno.serve(async (req: Request) => {
