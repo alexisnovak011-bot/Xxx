@@ -53,7 +53,7 @@ test("integrated Google error response and log use the sanitized message", async
 
 test("integrated function keeps provider status and safe diagnostic reason without leaking raw provider payload", async () => {
   const source = await sourceAt(integratedPath);
-  assert.match(source, /provider_status:r\.status/);
+  assert.match(source, /provider_status:providerResult\.status/);
   assert.match(source, /provider_reason:reasons\[0\]\?\?null/);
   assert.doesNotMatch(source, /console\.error\([^\n]*googleError\.message/);
 });
