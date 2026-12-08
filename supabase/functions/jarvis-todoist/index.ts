@@ -40,8 +40,8 @@ async function getAccess(i:any,userId:string):Promise<string|null>{
   const c=await clientCreds();
   return await sql().begin(async(tx:any)=>{
     const rows=await tx.unsafe(
-      "select id,user_id,access_token_secret_id,refresh_token_secret_id,access_token_expires_at,status from private.todoist_integrations where id=$1::uuid and user_id=$2::uuid for update",
-      [String(i.id),userId]
+      "select id,user_id,access_token_secret_id,refresh_token_secret_id,access_token_expires_at,status from private.todoist_integrations where user_id=$1::uuid for update",
+      [userId]
     );
     const currentRow=rows[0];
     if(!currentRow || currentRow.status!=="connected")return null;
