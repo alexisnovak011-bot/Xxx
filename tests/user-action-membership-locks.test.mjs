@@ -15,7 +15,6 @@ function body(name) {
 test("agent enqueue validates authenticated user and locks current membership", () => {
   const sql = body("enqueue_agent_job");
   assert.match(sql, /auth\.uid\(\)/);
-  assert.match(sql, /p_decision IS NULL OR p_decision NOT IN/);
   assert.match(sql, /business_workspace_members[\s\S]*?role IN \('owner','admin','member'\)[\s\S]*?FOR SHARE/);
   assert.ok(sql.indexOf("FOR SHARE") < sql.indexOf("INSERT INTO public.agent_runs"));
   assert.ok(sql.indexOf("INSERT INTO public.agent_runs") < sql.indexOf("pgmq.send"));
@@ -33,6 +32,7 @@ test("agent enqueue retains project/workspace validation and idempotency", () =>
 test("approval review locks owner/admin membership before approval mutation", () => {
   const sql = body("review_task_approval_internal");
   assert.match(sql, /auth\.uid\(\)/);
+  assert.match(sql, /p_decision IS NULL OR p_decision NOT IN/);
   assert.match(sql, /business_workspace_members[\s\S]*?role IN \('owner','admin'\)[\s\S]*?FOR SHARE/);
   assert.ok(sql.indexOf("FOR SHARE") < sql.indexOf("UPDATE public.action_approvals"));
 });
