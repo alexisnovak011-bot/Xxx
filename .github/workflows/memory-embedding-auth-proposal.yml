@@ -1,0 +1,23 @@
+name: Memory embedding auth proposal checks
+# Source-only CI: does not connect to Supabase or invoke Yandex APIs.
+
+on:
+  push:
+    branches:
+      - proposal/memory-embedding-auth-fix
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  source-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test tests/memory-embedding-auth.test.mjs
