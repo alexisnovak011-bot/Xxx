@@ -12,7 +12,10 @@ This candidate adds structured, sanitized diagnostics for the Google Calendar AP
 - up to three provider reason codes;
 - a message capped at 500 characters.
 
-It does not log access tokens, refresh tokens, authorization headers, event data, email addresses, or request payloads. It preserves the existing 502 response and read-only calendar behavior while returning provider status/reason to the UI.
+It does not log access tokens, refresh tokens, authorization headers, event data, email addresses, or request payloads. Provider error text is sanitized to redact email addresses, bearer/access-token patterns, URLs, and control characters, then capped at 500 characters. It preserves the existing 502 response and read-only calendar behavior while returning provider status/reason to the UI.
+
+## Added source tests
+A Node.js built-in test suite checks redaction of email/token/URL patterns, control-character removal, the 500-character cap, and that both the response and structured log use the sanitized message. These are source-level tests, not live Google API tests.
 
 ## Verification required before deployment
 1. Type-check with the project's pinned Deno/runtime dependency set.
