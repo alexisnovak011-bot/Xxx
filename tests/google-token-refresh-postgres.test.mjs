@@ -1,10 +1,15 @@
-import test from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required for the PostgreSQL concurrency test");
 const sql = postgres(databaseUrl, { max: 10, prepare: false });
+
+after(async () => {
+  await sql.unsafe("drop schema if exists google_refresh_test cascade");
+  await sql.end();
+});
 const userId = "00000000-0000-0000-0000-000000000010";
 const workspaceId = "00000000-0000-0000-0000-000000000020";
 
@@ -17,7 +22,7 @@ async function resetSchema() {
   await sql.unsafe("insert into google_refresh_test.integrations values ($1::uuid,$2::uuid,$3::uuid,'google','expired-access','refresh-1',now()-interval '1 minute','connected')", ["00000000-0000-0000-0000-000000000030",userId,workspaceId]);
 }
 
-test("Calendar and Gmail Sync serialize refreshes on the same Google integration row", async (t) => {
+test("Calendar and Gmail Sync serialize refreshes on the same Google integration row", async () => {
   await resetSchema();
   let providerCalls = 0;
 
@@ -51,10 +56,6 @@ test("Calendar and Gmail Sync serialize refreshes on the same Google integration
     });
   }
 
-  t.after(async () => {
-    await sql.unsafe("drop schema if exists google_refresh_test cascade");
-    await sql.end();
-  });
 
   const [calendarToken,gmailToken] = await Promise.all([calendarRefresh(),gmailRefresh()]);
   assert.equal(providerCalls,1);
@@ -90,10 +91,6 @@ test("workspace revocation waits for a Gmail refresh that already holds membersh
   await Promise.all([refresh,revoke]);
   assert.equal(revoked,true);
 
-  t.after(async () => {
-    await sql.unsafe("drop schema if exists google_refresh_test cascade");
-    await sql.end();
-  });
 });
 
 test("Gmail refresh refuses to call the provider after membership has already been revoked", async (t) => {
@@ -108,8 +105,4 @@ test("Gmail refresh refuses to call the provider after membership has already be
     });
   }, /workspace_access_revoked/);
   assert.equal(providerCalls,0);
-  t.after(async () => {
-    await sql.unsafe("drop schema if exists google_refresh_test cascade");
-    await sql.end();
-  });
 });
