@@ -1,0 +1,25 @@
+name: Plan builder atomic-save proposal
+on:
+  push:
+    branches: [proposal/plan-builder-atomic-save]
+    paths:
+      - "supabase/functions/jarvis-plan-builder/**"
+      - "supabase/migrations/20261208235000_plan_builder_atomic_save.sql"
+      - "tests/plan-builder-atomic-save.test.mjs"
+      - ".github/workflows/plan-builder-atomic-save.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/jarvis-plan-builder/**"
+      - "supabase/migrations/20261208235000_plan_builder_atomic_save.sql"
+      - "tests/plan-builder-atomic-save.test.mjs"
+      - ".github/workflows/plan-builder-atomic-save.yml"
+jobs:
+  source-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/plan-builder-atomic-save.test.mjs
