@@ -21,9 +21,10 @@ This serializes concurrent refreshes for one integration. The second request wai
 
 ## Validation
 
-- Six Node regression tests passed, and GitHub Actions run `48128847006` passed Deno 2.9.8 typechecking for `jarvis-todoist/index.ts`. The first Deno run exposed an inferred map type in the existing OAuth client-credentials helper; explicit `Map<string,string>` and return typing corrected it.
+- Six source regression tests and an isolated PostgreSQL concurrency simulation passed in GitHub Actions run `48129405312`; the simulation confirms two parallel transactions serialize on one integration row and only the first needs to call the provider. Deno 2.9.8 also successfully typechecked `jarvis-todoist/index.ts` in that run.
+- The first Deno run exposed an inferred map type in the existing OAuth client-credentials helper; explicit `Map<string,string>` and return typing corrected it.
 - GitHub Actions workflow: `.github/workflows/todoist-token-refresh-lock-proposal.yml`.
-- Disposable PostgreSQL testing and authenticated concurrent Todoist refresh testing remain unverified.
+- The PostgreSQL test uses an isolated mock schema; it is not an authenticated Supabase/Vault integration test or a real Todoist refresh.
 - No Todoist API calls, OAuth flows, Vault writes, Supabase database changes, or deployments were performed while preparing this proposal.
 
 ## Deployment constraints
