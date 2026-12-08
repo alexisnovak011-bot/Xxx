@@ -1,0 +1,84 @@
+name: Combined proposal regression audit
+
+on:
+  push:
+    branches:
+      - proposal/combined-regression-audit
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'supabase/functions/**'
+      - 'supabase/migrations/**'
+      - 'tests/**'
+      - '.github/workflows/combined-regression-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  combined-validation:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save postgres@3.4.5
+      - run: >-
+          node --test
+          tests/agent-audit-context.test.mjs
+          tests/agent-worker-membership-finalize-guard.test.mjs
+          tests/brain-memory-delete-regex.test.mjs
+          tests/calendar-diagnostics-sanitization.test.mjs
+          tests/chat-persistence-hardening.test.mjs
+          tests/gmail-candidates-membership-locks.test.mjs
+          tests/gmail-insights-membership-read-lock.test.mjs
+          tests/gmail-intelligence-membership-guard.test.mjs
+          tests/gmail-oauth-membership-guard.test.mjs
+          tests/gmail-sync-membership-guard.test.mjs
+          tests/google-token-refresh-locks.test.mjs
+          tests/google-token-refresh-postgres.test.mjs
+          tests/memory-embedding-save-result.test.mjs
+          tests/orchestrator-context-specs.test.mjs
+          tests/plan-builder-atomic-save.test.mjs
+          tests/todoist-token-refresh-lock.test.mjs
+          tests/todoist-token-refresh-postgres.test.mjs
+          tests/user-action-membership-locks.test.mjs
+          tests/workspace-invitations-membership-locks.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: >-
+          deno check
+          supabase/functions/business-jarvis-app/index.ts
+          supabase/functions/business-jarvis-web/index.ts
+          supabase/functions/jarvis-agent-orchestrator/index.ts
+          supabase/functions/jarvis-agent-worker/index.ts
+          supabase/functions/jarvis-brain/index.ts
+          supabase/functions/jarvis-calendar/index.ts
+          supabase/functions/jarvis-gmail-candidates/index.ts
+          supabase/functions/jarvis-gmail-insights/index.ts
+          supabase/functions/jarvis-gmail-intelligence/index.ts
+          supabase/functions/jarvis-gmail-oauth/index.ts
+          supabase/functions/jarvis-gmail-sync/index.ts
+          supabase/functions/jarvis-memory-embeddings/index.ts
+          supabase/functions/jarvis-plan-builder/index.ts
+          supabase/functions/jarvis-todoist/index.ts
+          supabase/functions/jarvis-workflow-coordinator/index.ts
+          supabase/functions/jarvis-workspace-invitations/index.ts
