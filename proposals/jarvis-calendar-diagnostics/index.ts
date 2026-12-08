@@ -3,6 +3,15 @@ const U=Deno.env.get("SUPABASE_URL")??"https://lyjmpimrdxcowqzflpbt.supabase.co"
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json; charset=utf-8"};
 let db:any=null;function sql(){const u=Deno.env.get("SUPABASE_DB_URL");if(!u)throw Error("database_configuration_missing");if(!db)db=postgres(u,{max:1,prepare:false});return db;}
 function out(x:unknown,s=200){return new Response(JSON.stringify(x),{status:s,headers:cors});}
+function sanitizeProviderMessage(value){
+ return String(value??"Google Calendar API error")
+  .replace(/[\\u0000-\\u001f\\u007f]+/g," ")
+  .replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi,"[redacted-email]")
+  .replace(/\\bBearer\\s+\\S+/gi,"Bearer [redacted]")
+  .replace(/\\bya29\\.[A-Za-z0-9._-]+/g,"[redacted-token]")
+  .replace(/https?:\\/\\/\\S+/gi,"[redacted-url]")
+  .slice(0,500);
+}
 function key(){const v=Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");if(v){try{const p=JSON.parse(v);if(p.default)return p.default;const x=Object.values(p)[0];if(typeof x==="string")return x;}catch{}}return Deno.env.get("SUPABASE_ANON_KEY")??"";}
 async function user(req:Request){const h=req.headers.get("Authorization")??"";if(!h.startsWith("Bearer "))return null;const k=key();if(!k)throw Error("auth_key_missing");const r=await fetch(U+"/auth/v1/user",{headers:{apikey:k,Authorization:h}});if(!r.ok)return null;const d=await r.json();return d?.id?String(d.id):null;}
 async function secret(id:string){const r=await sql().unsafe("select decrypted_secret from vault.decrypted_secrets where id=$1::uuid",[id]);return r[0]?.decrypted_secret?String(r[0].decrypted_secret):null;}
@@ -25,7 +34,7 @@ if(!r.ok){
   google_code:googleError.code??null,
   google_status:googleError.status??null,
   reasons,
-  message:String(googleError.message??"Google Calendar API error").slice(0,500),
+  message:sanitizeProviderMessage(googleError.message),
  };
  console.error("JARVIS_CALENDAR_PROVIDER_ERROR",JSON.stringify(diagnostic));
  return out({
