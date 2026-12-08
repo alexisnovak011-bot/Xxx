@@ -65,3 +65,17 @@ Fetched the exact live definitions of both target routines and `public.has_works
 - Both functions retain `SECURITY DEFINER` and an empty `search_path`. No grant statements or new entry points were added.
 
 This is a manual semantic comparison of the live catalog definitions and proposal source, not a PostgreSQL parser/typecheck or concurrency integration test. The migration remains un-applied.
+
+## Additional Edge Function finding: workspace invitations (live v3)
+
+Read-only inspection of the deployed `jarvis-workspace-invitations v3` found a separate time-of-check/time-of-use gap:
+
+- The function authenticates the caller and checks owner/admin membership in `requireManager()`.
+- That role is read before the action-specific writes. The check is not held under a row lock through the mutation.
+- `create`, `revoke`, `set_role`, and `remove_member` can therefore race with the caller's membership/role being revoked or downgraded after the check but before the write commits.
+- `set_role` and `remove_member` also read the target's current role before a separate update/delete, so concurrent changes to the target role can race with the owner/admin hierarchy checks.
+- The `accept` flow uses a transaction and locks the invitation row, but does not lock the target account's existing workspace membership predicate (a unique constraint may still protect duplicate insertion; this was not yet verified).
+
+This is a candidate authorization-race finding, not evidence that an unauthorized request has succeeded. It requires a separate proposal: re-check and `FOR SHARE` lock the actor's owner/admin membership inside each write transaction; lock the target membership row `FOR UPDATE` before hierarchy checks; preserve invitation limits, advisory locks, token hashing, email-confirmation checks and all response behavior. For `accept`, verify the unique membership constraint and consider a transaction-safe duplicate guard.
+
+No live Edge Function was changed or invoked with a mutating action.
