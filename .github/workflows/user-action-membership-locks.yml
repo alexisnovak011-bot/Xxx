@@ -1,4 +1,4 @@
-name: User action membership locks proposal
+name: User action membership locks proposal v2
 on:
   push:
     branches:
