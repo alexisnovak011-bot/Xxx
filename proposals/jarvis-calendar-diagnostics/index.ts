@@ -5,11 +5,11 @@ let db:any=null;function sql(){const u=Deno.env.get("SUPABASE_DB_URL");if(!u)thr
 function out(x:unknown,s=200){return new Response(JSON.stringify(x),{status:s,headers:cors});}
 function sanitizeProviderMessage(value){
  return String(value??"Google Calendar API error")
-  .replace(/[\\u0000-\\u001f\\u007f]+/g," ")
-  .replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi,"[redacted-email]")
-  .replace(/\\bBearer\\s+\\S+/gi,"Bearer [redacted]")
-  .replace(/\\bya29\\.[A-Za-z0-9._-]+/g,"[redacted-token]")
-  .replace(/https?:\\/\\/\\S+/gi,"[redacted-url]")
+  .replace(/[\u0000-\u001f\u007f]+/g," ")
+  .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,"[redacted-email]")
+  .replace(/\bBearer\s+\S+/gi,"Bearer [redacted]")
+  .replace(/\bya29\.[A-Za-z0-9._-]+/g,"[redacted-token]")
+  .replace(/https?:\/\/\S+/gi,"[redacted-url]")
   .slice(0,500);
 }
 function key(){const v=Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");if(v){try{const p=JSON.parse(v);if(p.default)return p.default;const x=Object.values(p)[0];if(typeof x==="string")return x;}catch{}}return Deno.env.get("SUPABASE_ANON_KEY")??"";}
