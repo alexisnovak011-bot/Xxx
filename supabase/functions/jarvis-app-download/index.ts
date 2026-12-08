@@ -5,5 +5,7 @@ Deno.serve(async(req:Request)=>{
  if(req.method!=="GET"&&req.method!=="HEAD")return new Response("Method Not Allowed",{status:405,headers:{"Allow":"GET, HEAD"}});
  const zip=new JSZip();zip.file("index.html",appHtml);zip.file("README.txt",readme);
  const bytes=await zip.generateAsync({type:"uint8array",compression:"DEFLATE",compressionOptions:{level:8}});
- return new Response(req.method==="HEAD"?null:bytes,{status:200,headers:{"Content-Type":"application/zip","Content-Disposition":'attachment; filename="Business-Jarvis-review-v90.zip"',"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+ let body:ArrayBuffer|null=null;
+ if(req.method!=="HEAD"){body=new ArrayBuffer(bytes.byteLength);new Uint8Array(body).set(bytes);}
+ return new Response(body,{status:200,headers:{"Content-Type":"application/zip","Content-Disposition":'attachment; filename="Business-Jarvis-review-v90.zip"',"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 });
