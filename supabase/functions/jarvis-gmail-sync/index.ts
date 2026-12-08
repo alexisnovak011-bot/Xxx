@@ -103,12 +103,18 @@ async function getAccessToken(integration:any,userId:string,workspaceId:string,c
       [String(tokenData.access_token),"gmail-access-"+crypto.randomUUID(),"Short-lived Gmail access token"]
     );
     const newId=String(created[0].id);
+    const newRefreshId=tokenData.refresh_token
+      ?String((await tx.unsafe("select vault.create_secret($1,$2,$3) as id",[String(tokenData.refresh_token),"gmail-refresh-"+crypto.randomUUID(),"Google Gmail refresh token"]))[0].id)
+      :null;
     if(currentRow.access_token_secret_id){
       await tx.unsafe("delete from vault.secrets where id=$1::uuid",[String(currentRow.access_token_secret_id)]);
     }
+    if(newRefreshId&&currentRow.refresh_token_secret_id){
+      await tx.unsafe("delete from vault.secrets where id=$1::uuid",[String(currentRow.refresh_token_secret_id)]);
+    }
     await tx.unsafe(
-      "update private.gmail_integrations set access_token_secret_id=$1::uuid,access_token_expires_at=now()+($2::int*interval '1 second'),status='connected',last_error=null,updated_at=now() where id=$3::uuid and user_id=$4::uuid and workspace_id=$5::uuid",
-      [newId,Number(tokenData.expires_in??3600),String(currentRow.id),userId,workspaceId]
+      "update private.gmail_integrations set access_token_secret_id=$1::uuid,refresh_token_secret_id=coalesce($2::uuid,refresh_token_secret_id),access_token_expires_at=now()+($3::int*interval '1 second'),status='connected',last_error=null,updated_at=now() where id=$4::uuid and user_id=$5::uuid and workspace_id=$6::uuid",
+      [newId,newRefreshId,Number(tokenData.expires_in??3600),String(currentRow.id),userId,workspaceId]
     );
     return {
       accessToken:String(tokenData.access_token),
