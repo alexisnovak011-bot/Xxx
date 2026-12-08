@@ -21,7 +21,8 @@ The live accept path already locks the invitation row `FOR UPDATE`. Read-only ca
 
 ## Validation
 
-- Seven source-structure tests are included in `tests/workspace-invitations-membership-locks.test.mjs`.
+- Eight source-structure tests are included in `tests/workspace-invitations-membership-locks.test.mjs`.
+- GitHub Actions run `48111695656` completed successfully; job `source-tests` passed, including `node --test tests/workspace-invitations-membership-locks.test.mjs`.
 - GitHub Actions workflow: `.github/workflows/workspace-invitations-membership-locks.yml`.
 - These are static source checks, not a PostgreSQL parser/typecheck, concurrency integration test, or authenticated end-to-end test.
 - The source was adapted from the live v3 function read-only. No live function invocation with a mutating action was made.
