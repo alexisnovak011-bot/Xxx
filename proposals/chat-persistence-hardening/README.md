@@ -34,3 +34,8 @@ These are source-regression tests, not browser or live Supabase integration test
 3. Insert failure and workspace lookup failure; verify the UI still reports status accurately.
 4. Rapid double tap; confirm only one request is active.
 5. Reload chat history and verify RLS still isolates the workspace.
+
+## Latest verification note
+- The first GitHub Actions run (run 47969242997) checked out commit `1aea8c498c389aea782ee57e117f2f134f6ba259`, created before the two Edge Function source files were synchronized, and failed the equality test against that earlier snapshot.
+- After synchronizing both function files, the current branch was re-read and the same source assertions were executed directly against the latest contents: all 10 checks passed, including wrapper parsing, byte-identical app/web HTML, safe persistence outcomes, one insert attempt, early send lock, try/finally, and save-result reporting.
+- The Actions run is **not** reported as passed; it belongs to the earlier commit. The current branch's latest source has passed direct static assertions, but the committed Node test suite has not yet been rerun by GitHub Actions.
