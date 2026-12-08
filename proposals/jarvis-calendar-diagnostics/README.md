@@ -1,0 +1,25 @@
+# Proposed diagnostics patch: Google Calendar
+
+Status: **proposal only — not deployed to Supabase or Render**.
+
+## Why this exists
+On 08.12.2026 the live `jarvis-calendar v2` endpoint returned HTTP 502 on two user requests. The live handler maps a non-2xx Google Calendar API response to `google_calendar_api_error`, but current runtime logs contain only boot/shutdown events. The exact upstream Google error is therefore not recoverable from the retained logs.
+
+## Change
+This candidate adds structured, sanitized diagnostics for the Google Calendar API failure branch:
+- upstream HTTP status;
+- Google error code and status;
+- up to three provider reason codes;
+- a message capped at 500 characters.
+
+It does not log access tokens, refresh tokens, authorization headers, event data, email addresses, or request payloads. It preserves the existing 502 response and read-only calendar behavior while returning provider status/reason to the UI.
+
+## Verification required before deployment
+1. Type-check with the project's pinned Deno/runtime dependency set.
+2. Exercise a successful list request with the authorized Google account.
+3. Exercise an intentionally invalid/unauthorized Google API response in a non-production test environment.
+4. Confirm diagnostics contain no tokens or personal event data.
+5. Confirm the UI displays the useful provider message.
+6. Only then consider a separately approved production deployment.
+
+No production data, secrets, OAuth grants, or deployed functions were changed while preparing this proposal.
