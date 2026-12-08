@@ -197,3 +197,24 @@ test("static Render HTML matches both embedded app and web interfaces", () => {
   assert.equal(extract(web), ui);
   assert.equal(extract(app), ui);
 });
+
+test("downloadable ZIP embeds the current static UI and accurate Render hosting information", () => {
+  const download = readFileSync("supabase/functions/jarvis-app-download/index.ts", "utf8");
+  const extractLiteral = (content, marker) => {
+    const markerIndex = content.indexOf(marker);
+    assert.ok(markerIndex >= 0, "missing " + marker);
+    const start = content.indexOf('"', markerIndex + marker.length);
+    let end = start + 1, escaped = false;
+    for (; end < content.length; end++) {
+      const char = content[end];
+      if (escaped) { escaped = false; continue; }
+      if (char === "\\\\") { escaped = true; continue; }
+      if (char === '"') break;
+    }
+    return JSON.parse(content.slice(start, end + 1));
+  };
+  assert.equal(extractLiteral(download, "const appHtml = "), ui);
+  const readme = extractLiteral(download, "const readme = ");
+  assert.match(readme, /https:\/\/business-jarvis-dc4l\.onrender\.com/);
+  assert.doesNotMatch(readme, /Платформа хостинга пока не подключена/);
+});
