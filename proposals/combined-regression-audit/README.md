@@ -27,6 +27,8 @@ The workflow `.github/workflows/combined-regression-audit.yml` runs:
 2. PostgreSQL 16 simulations for concurrent Todoist and Google token refresh locking
 3. Deno typechecking for all 16 changed Edge Functions
 
+GitHub Actions run `48131568707` passed: **103 tests passed, 0 failed**, the isolated PostgreSQL simulations passed, and Deno typechecking passed for all 16 Edge Functions. The first combined Deno run exposed 55 type errors in four functions; the candidate branch corrected the helper types, a shadowed `URL` constructor, the worker's nested context-spec array, memory scope narrowing, and nullable plan-cost validation before the successful rerun.
+
 This validates that the selected source changes and tests coexist in one branch. It does not prove that the SQL migrations compile against the live Supabase schema or that real OAuth/API workflows succeed.
 
 ## Known gaps that intentionally remain
