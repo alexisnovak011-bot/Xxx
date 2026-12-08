@@ -20,8 +20,13 @@ async function adminRest(path:string,method="GET",body?:unknown,prefer?:string){
 }
 function compactRun(run:any){
  const result=run?.result_data&&typeof run.result_data==="object"?run.result_data:{};
+ const agentKey=String(run?.agent_key||"unknown");
+ const workflowStage=String(run?.workflow_stage||"unknown");
  return {
-  role:run?.workflow_stage||run?.agent_key||"unknown",
+  // Keep the specialist identity distinct from the shared workflow stage.
+  role:agentKey,
+  agent_key:agentKey,
+  workflow_stage:workflowStage,
   status:run?.status||"unknown",
   summary:String(result.summary||run?.summary||"").slice(0,1000),
   facts:Array.isArray(result.facts)?result.facts.slice(0,4):[],
