@@ -21,9 +21,9 @@ This serializes concurrent refreshes for one integration. The second request wai
 
 ## Validation
 
-- Six source-level Node regression tests cover row locking, identity scoping, post-lock recheck, invalid-grant handling, Vault update ordering, and retryable failures.
+- Six Node regression tests passed, and GitHub Actions run `48128716729` also passed Deno 2.9.8 typechecking for `jarvis-todoist/index.ts`. The first Deno run exposed an inferred map type in the existing OAuth client-credentials helper; explicit `Map<string,string>` and return typing corrected it.
 - GitHub Actions workflow: `.github/workflows/todoist-token-refresh-lock-proposal.yml`.
-- Deno typecheck, disposable PostgreSQL testing, and authenticated concurrency testing remain unverified.
+- Disposable PostgreSQL testing and authenticated concurrent Todoist refresh testing remain unverified.
 - No Todoist API calls, OAuth flows, Vault writes, Supabase database changes, or deployments were performed while preparing this proposal.
 
 ## Deployment constraints
