@@ -8,7 +8,7 @@ const workerMigration = await readFile(new URL("../supabase/migrations/202612082
 const userActionMigration = await readFile(new URL("../supabase/migrations/20261208230000_user_action_membership_locks.sql", import.meta.url), "utf8");
 const providerRlsMigration = await readFile(new URL("../supabase/migrations/20261209000000_enable_provider_usage_monthly_rls.sql", import.meta.url), "utf8");
 
-test("agent-worker and user-action membership migrations execute and enforce guards on PostgreSQL 16", { skip: !process.env.TEST_DATABASE_URL }, async () => {
+test("agent-worker and user-action membership migrations execute and enforce guards on PostgreSQL 17", { skip: !process.env.TEST_DATABASE_URL }, async () => {
   const admin = postgres(process.env.TEST_DATABASE_URL, { max: 1 });
   const dbName = "membership_migrations_" + process.pid + "_" + randomUUID().replaceAll("-", "");
   let db, authDb, workerDb;
