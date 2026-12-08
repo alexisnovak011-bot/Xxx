@@ -35,3 +35,12 @@ The membership row lock means a concurrent revocation waits until the protected 
 ## Validation
 
 Source regression tests cover worker-token validation, membership row locks, cancellation on revoked access, restricted RPC grants, and replacement of the direct completion PATCH. CI and Deno/SQL integration checks must be confirmed before any deployment.
+
+
+## Validation update (08.12.2026)
+
+- The first GitHub Actions run executed the eight source tests; seven passed and one failed because the assertion expected a space after `if`, while the source intentionally uses compact formatting. This was a test assertion issue, not a production/runtime failure.
+- The assertion was corrected to accept optional whitespace. The test file now contains eight regression tests.
+- A fresh read-only source validation against the current branch passed 9/9 structural checks, including provider-call gating, transactional membership locks, result cancellation on revocation, service-role-only grants, guarded worker RPC usage, and removal of the direct completion PATCH.
+- GitHub Actions has not yet been confirmed green on the corrected commit. Deno typecheck, migration execution against a disposable database, and authenticated end-to-end testing remain unverified.
+- Production remains untouched.
