@@ -496,11 +496,23 @@ async function loadCloudChat(){
   else rows.forEach(x=>showChatMessage(x.role,x.content));
  }catch(e){setCloudStatus("Рабочие данные загружены, но история этой компании недоступна: "+(e.message||e))}
 }
-async function persistChatMessage(role,content){
- if(!sbClient||!cloudSyncEnabled)return;
- const {user,workspaceId}=await getWorkspaceContext();
- const {error}=await sbClient.from("chat_messages").insert({user_id:user.id,workspace_id:workspaceId,role,content});
- if(error)setCloudStatus("Сообщение показано, но не сохранено в истории: "+error.message);
+async function persistChatMessage(role,content,workspaceContext=null){
+ if(!sbClient||!cloudSyncEnabled){
+  setCloudStatus("Сообщение показано, но облачная история сейчас недоступна.");
+  return false;
+ }
+ try{
+  const {user,workspaceId}=workspaceContext||await getWorkspaceContext();
+  const {error}=await sbClient.from("chat_messages").insert({user_id:user.id,workspace_id:workspaceId,role,content});
+  if(error){
+   setCloudStatus("Сообщение показано, но не сохранено в истории: "+error.message);
+   return false;
+  }
+  return true;
+ }catch(e){
+  setCloudStatus("Сообщение показано, но не сохранено в истории: "+(e?.message||String(e)));
+  return false;
+ }
 }
 function tasks(){return state.tasks||defaultTasks.map((t,i)=>({id:i+1,day:t[0],name:t[1],desc:t[2],done:false}))}
 function suppliers(){return state.suppliers||[]} function products(){return state.products||[]}
@@ -772,32 +784,37 @@ async function signOutUser(){
 }
 async function sendToJarvis(){
  const input=document.getElementById("chatInput");
+ const sendButton=document.getElementById("sendChat");
+ const chatStatus=document.getElementById("chatStatus");
  const message=input.value.trim();
  if(!message)return;
- if(!sbClient){document.getElementById("chatStatus").textContent="Сначала настрой Supabase в разделе «Данные и настройки».";return}
- const {data:{session}}=await sbClient.auth.getSession();
- if(!session){document.getElementById("chatStatus").textContent="Сначала войди в аккаунт.";return}
- input.value="";
- showChatMessage("user",message);
- await persistChatMessage("user",message);
- document.getElementById("sendChat").disabled=true;
- document.getElementById("chatStatus").textContent="Джарвис думает...";
+ if(!sbClient){chatStatus.textContent="Сначала настрой Supabase в разделе «Данные и настройки».";return}
+ sendButton.disabled=true;
  try{
+  const {data:{session}}=await sbClient.auth.getSession();
+  if(!session){chatStatus.textContent="Сначала войди в аккаунт.";return}
+  input.value="";
+  showChatMessage("user",message);
+  chatStatus.textContent="Джарвис думает...";
+  const workspaceContext=await getWorkspaceContext();
+  const userSaved=await persistChatMessage("user",message,workspaceContext);
   const {data,error}=await sbClient.functions.invoke("jarvis-brain",{
-   body:{message,history:chatHistory,workspace_id:(await getWorkspaceContext()).workspaceId}
+   body:{message,history:chatHistory,workspace_id:workspaceContext.workspaceId}
   });
   if(error)throw error;
   if(!data?.answer)throw new Error(data?.error||"Пустой ответ сервера");
   showChatMessage("assistant",data.answer);
-  await persistChatMessage("assistant",data.answer);
+  const assistantSaved=await persistChatMessage("assistant",data.answer,workspaceContext);
   chatHistory.push({role:"user",content:message},{role:"assistant",content:data.answer});
   chatHistory=chatHistory.slice(-20);
-  document.getElementById("chatStatus").textContent="Ответ получен.";
+  chatStatus.textContent=userSaved&&assistantSaved
+   ?"Ответ получен. История сохранена."
+   :"Ответ получен, но история сохранена не полностью. Проверь статус облака.";
  }catch(e){
   const msg=e?.message||"Неизвестная ошибка";
   showChatMessage("assistant","Не удалось получить ответ: "+msg);
-  document.getElementById("chatStatus").textContent="Проверь авторизацию, функцию и журналы Supabase.";
- }finally{document.getElementById("sendChat").disabled=false}
+  chatStatus.textContent="Не удалось завершить запрос: "+msg;
+ }finally{sendButton.disabled=false}
 }
 document.addEventListener("visibilitychange",()=>{
  if(document.visibilityState!=="visible"||!sbClient||!cloudSyncEnabled)return;
@@ -997,7 +1014,8 @@ async function bjCreateInvitation(){
   const result=await bjWorkspaceInvoke({action:"create",workspace_id:workspaceId,email,role});
   if(box)box.innerHTML='<div class="notice"><b>Приглашение создано.</b><div class="muted">Отправка письма не выполнялась. Передай этот одноразовый код приглашённому сотруднику:</div><input id="bjInviteTokenValue" readonly value="'+bjEsc(result.invite_token)+'" style="margin-top:8px"><button class="secondary" style="margin-top:8px" onclick="bjCopyInviteToken()">Скопировать код</button><div class="muted">Действует до '+new Date(result.invitation.expires_at).toLocaleString("ru-RU")+'</div></div>';
   bjEl("bjInviteEmail").value="";await bjLoadTeam();
- }catch(e){if(box)box.textContent="Не удалось создать приглашение: "+(e.message||e)}}
+ }catch(e){if(box)box.textContent="Не удалось создать приглашение: "+(e.message||e)}
+}
 async function bjCopyInviteToken(){
  const value=bjEl("bjInviteTokenValue")?.value||"";
  if(!value)return;
@@ -1230,11 +1248,12 @@ async function bjLoadAgentRuns(autoOpen=false){
  try{
   await bjReady();
   const {workspaceId}=await getWorkspaceContext();
-  const {data,error}=await sbClient.from("agent_runs").select("id,agent_key,objective,status,summary,error_message,created_at,completed_at").eq("workspace_id",workspaceId).order("created_at",{ascending:false}).limit(30);
+  const {data,error}=await sbClient.from("agent_runs").select("id,agent_key,objective,status,summary,error_message,created_at,completed_at,parent_run_id,workflow_id,workflow_stage,delegation_depth").eq("workspace_id",workspaceId).order("created_at",{ascending:false}).limit(30);
   if(error)throw error;
   const labels={market_research:"Исследователь рынка",business_analyst:"Бизнес-аналитик",supplier_scout:"Поиск поставщиков",product_scout:"Исследователь товаров",marketing_strategist:"Маркетолог",sales_assistant:"Помощник по продажам",finance_analyst:"Финансовый аналитик",operations_coordinator:"Операционный координатор",director:"Директор Business Jarvis",auditor:"Независимый аудитор",compliance_controller:"Комплаенс-контролёр РФ",tax_adviser:"Налоговый аналитик РФ"};
   const rows=data||[];
-  bjEl("bjAgentRuns").innerHTML=rows.length?bjTable(rows,["Агент и задача","Состояние","Дата"],r=>'<tr><td><b>'+bjEsc(labels[r.agent_key]||r.agent_key)+'</b><div class="muted">'+bjEsc(r.objective)+'</div><button class="secondary" onclick="bjShowAgentRun(\''+r.id+'\')">Открыть результат</button></td><td>'+bjEsc(r.status)+(r.error_message?'<div class="muted">'+bjEsc(r.error_message)+'</div>':'')+'</td><td>'+new Date(r.created_at).toLocaleString("ru-RU")+'</td></tr>'):"<div class='empty'>Запусков пока нет.</div>";
+  const stageLabels={director:"Директор",specialist:"Специалист",auditor:"Независимый аудит",synthesis:"Итоговая сборка"};
+  bjEl("bjAgentRuns").innerHTML=rows.length?bjTable(rows,["Агент и задача","Этап / состояние","Дата"],r=>'<tr><td>'+(r.parent_run_id?'<span class="muted">↳ </span>':'')+'<b>'+bjEsc(labels[r.agent_key]||r.agent_key)+'</b><div class="muted">'+bjEsc(r.objective)+'</div><button class="secondary" onclick="bjShowAgentRun(\''+r.id+'\')">Открыть результат</button></td><td>'+(r.workflow_stage?'<div class="muted">Этап: '+bjEsc(stageLabels[r.workflow_stage]||r.workflow_stage)+'</div>':'')+bjEsc(r.status)+(r.error_message?'<div class="muted">'+bjEsc(r.error_message)+'</div>':'')+'</td><td>'+new Date(r.created_at).toLocaleString("ru-RU")+'</td></tr>'):"<div class='empty'>Запусков пока нет.</div>";
   if(autoOpen&&rows.length){const latest=rows[0];if(["completed","failed","cancelled"].includes(latest.status)&&bjAutoOpenedRunId!==latest.id){await bjShowAgentRun(latest.id);bjAutoOpenedRunId=latest.id;}}
   const projectSelect=bjEl("bjAgentProject");
   if(projectSelect)projectSelect.innerHTML='<option value="">Без привязки к проекту</option>'+bjCache.projects.map(p=>'<option value="'+p.id+'">'+bjEsc(p.name)+'</option>').join("");
@@ -1243,12 +1262,18 @@ async function bjLoadAgentRuns(autoOpen=false){
 async function bjShowAgentRun(id){
  try{
   const {workspaceId}=await getWorkspaceContext();
-  const {data,error}=await sbClient.from("agent_runs").select("id,project_id,agent_key,objective,status,result_data,error_message,created_at").eq("workspace_id",workspaceId).eq("id",id).single();
+  const {data,error}=await sbClient.from("agent_runs").select("id,project_id,agent_key,objective,status,result_data,error_message,created_at,parent_run_id,workflow_id,workflow_stage,delegation_depth").eq("workspace_id",workspaceId).eq("id",id).single();
   if(error)throw error;
   const r=data;const result=r.result_data||{};
-  const parts=['<div><b>'+bjEsc(r.agent_key)+'</b> · '+bjEsc(r.status)+'</div>','<p>'+bjEsc(result.summary||r.error_message||"Результат пока не готов.")+'</p>'];
+  const stageLabels={director:"Директор",specialist:"Специалист",auditor:"Независимый аудит",synthesis:"Итоговая сборка"};
+  const agentLabels={market_research:"Исследователь рынка",business_analyst:"Бизнес-аналитик",supplier_scout:"Поиск поставщиков",product_scout:"Исследователь товаров",marketing_strategist:"Маркетолог",sales_assistant:"Помощник по продажам",finance_analyst:"Финансовый аналитик",operations_coordinator:"Операционный координатор",director:"Директор Business Jarvis",auditor:"Независимый аудитор",compliance_controller:"Комплаенс-контролёр РФ",tax_adviser:"Налоговый аналитик РФ"};
+  const parts=['<div><b>'+bjEsc(r.agent_key)+'</b> · '+bjEsc(r.status)+'</div>',r.workflow_stage?'<div class="muted">Этап: '+bjEsc(stageLabels[r.workflow_stage]||r.workflow_stage)+' · Глубина: '+bjEsc(String(r.delegation_depth||0))+'</div>':'','<p>'+bjEsc(result.summary||r.error_message||"Результат пока не готов.")+'</p>'];
+  if(Array.isArray(result.delegation_requests)&&result.delegation_requests.length){parts.push('<h3>Назначенные специалисты</h3><ul>'+result.delegation_requests.map(x=>'<li><b>'+bjEsc(agentLabels[x.agent_key]||x.agent_key)+'</b>: '+bjEsc(x.objective)+'</li>').join("")+'</ul>');}
+  if(Array.isArray(result.delegation_errors)&&result.delegation_errors.length){parts.push('<h3>Ошибки передачи заданий</h3><ul>'+result.delegation_errors.map(x=>'<li>'+bjEsc(x.agent_key)+': '+bjEsc(x.error)+'</li>').join("")+'</ul>');}
   if(result.audit_verdict){const auditLabels={pass:"Проверка пройдена",needs_revision:"Нужны исправления",blocked:"Заблокировано"};parts.push('<div class="tag">Аудит: '+bjEsc(auditLabels[result.audit_verdict]||result.audit_verdict)+'</div>');}
   if(Array.isArray(result.findings)&&result.findings.length){parts.push('<h3>Замечания аудитора</h3><ul>'+result.findings.map(x=>'<li><b>'+bjEsc(x.severity||"замечание")+'</b>: '+bjEsc(x.reason||JSON.stringify(x))+(x.required_fix?' Исправить: '+bjEsc(x.required_fix):'')+'</li>').join("")+'</ul>');}
+  const {data:childRuns,error:childError}=await sbClient.from("agent_runs").select("id,agent_key,workflow_stage,status,summary,error_message,created_at").eq("workspace_id",workspaceId).eq("parent_run_id",id).order("created_at",{ascending:true}).limit(12);
+  if(!childError&&Array.isArray(childRuns)&&childRuns.length){parts.push('<h3>Ход выполнения workflow</h3><ul>'+childRuns.map(x=>'<li><b>'+bjEsc(stageLabels[x.workflow_stage]||x.workflow_stage||x.agent_key)+'</b> · '+bjEsc(x.status)+(x.summary?'<div class="muted">'+bjEsc(x.summary.slice(0,350))+'</div>':'')+(x.error_message?'<div class="muted">'+bjEsc(x.error_message)+'</div>':'')+'</li>').join("")+'</ul>');}
   for(const key of ["facts","hypotheses","unknowns","recommendations","next_steps","risks"]){
    const items=result[key];if(Array.isArray(items)&&items.length)parts.push('<h3>'+bjEsc(key)+'</h3><ul>'+items.map(x=>'<li>'+bjEsc(typeof x==="string"?x:JSON.stringify(x))+'</li>').join("")+'</ul>');
   }
