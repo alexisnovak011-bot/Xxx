@@ -139,7 +139,7 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
     const invoke = async (p=plan,a=action,k=key) => {
       const rows = await db.unsafe(
         "SELECT public.jarvis_create_business_plan_draft_atomic($1::jsonb,$2::jsonb,$3::uuid) AS result",
-        [JSON.stringify(p),JSON.stringify(a),k]
+        [p,a,k]
       );
       return typeof rows[0].result === "string" ? JSON.parse(rows[0].result) : rows[0].result;
     };
