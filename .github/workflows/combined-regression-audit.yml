@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - proposal/combined-regression-audit
+      - proposal/followup-regression-fixes
   pull_request:
     branches:
       - main
@@ -63,6 +64,7 @@ jobs:
           tests/user-action-membership-locks.test.mjs
           tests/web-research-membership-locks.test.mjs
           tests/workspace-invitations-membership-locks.test.mjs
+          tests/read-path-membership-locks.test.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
