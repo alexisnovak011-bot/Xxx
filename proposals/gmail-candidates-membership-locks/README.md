@@ -15,7 +15,7 @@ The live `jarvis-gmail-candidates v9` checked workspace membership and the owner
 - Preserves explicit confirmation for promotion, approved-candidate requirement, idempotent row locking, action logs, and separate approval for external-action tasks.
 
 ## Validation
-Source-level Node tests check lock placement and preserved approval gates. These are structural checks only; they do not prove PostgreSQL syntax/type correctness or concurrency behavior.
+Source-level checks against the latest branch source pass 9/9 assertions. The first GitHub Actions run (48112757705) ran 8 tests: 7 passed and 1 failed because a test regex did not match the already-correct 403 error mapping. The assertion was corrected in a later commit; a rerun on that exact latest commit has not been confirmed. These are structural checks only; they do not prove PostgreSQL syntax/type correctness or concurrency behavior.
 
 Still required before deployment:
 - Deno typecheck.
