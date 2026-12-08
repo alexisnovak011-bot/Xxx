@@ -35,7 +35,10 @@ test("unavailable Gmail integration maps to HTTP 409", () => {
   assert.match(catchBlock, /message === "gmail_integration_unavailable"\) return json\(\{ error: "gmail_not_connected" \}, 409\)/);
 });
 
-test("AI analysis still happens before transaction; no retry or extra provider call is introduced", () => {
-  assert.ok(source.indexOf("const items = await analyzeBatch(rows)") < txStart);
-  assert.equal((source.match(/await analyzeBatch\(rows\)/g) || []).length, 1);
+test("AI analysis runs exactly once while the membership lock is held", () => {
+  const analysis = transaction.indexOf("const items = await analyzeBatch(rows)");
+  const insert = transaction.indexOf("insert into private.gmail_message_analysis");
+  assert.ok(analysis > transaction.indexOf("workspace_access_revoked"));
+  assert.ok(analysis < insert);
+  assert.equal((source.match(/await analyzeBatch\\(rows\\)/g) || []).length, 1);
 });
