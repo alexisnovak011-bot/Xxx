@@ -210,7 +210,7 @@ Deno.serve(async(req)=>{
   }).filter((t:any)=>t.title.length>=3):[],
   risks:boundedItems(out.risks,30),audit_verdict:["pass","needs_revision","blocked"].includes(out.audit_verdict)?out.audit_verdict:null,findings:boundedItems(out.findings,40),metrics:out.metrics&&typeof out.metrics==="object"&&!Array.isArray(out.metrics)?boundedItems([out.metrics],1,6000)[0]||{}:{}};
   if(key==="director"&&!runMeta.parent_run_id&&!runMeta.workflow_stage){
-   await adminRest("agent_runs?id=eq."+runId+"&status=eq.running","PATCH",{workflow_id:runId,workflow_stage:"director"},"return=minimal");
+   // Workflow metadata is set atomically by the guarded enqueue/completion RPCs.
    const seenDelegates=new Set<string>();
    for(let i=0;i<safe.delegation_requests.length;i++){
     const request=safe.delegation_requests[i];
@@ -228,9 +228,11 @@ Deno.serve(async(req)=>{
     }
    }
   }
-  const completedUpdate=await adminRest("agent_runs?id=eq."+runId+"&status=eq.running","PATCH",{status:"completed",result_data:safe,summary:safe.summary,completed_at:new Date().toISOString()},"return=representation");
+  const completedUpdate=await adminRest("rpc/jarvis_complete_agent_run","POST",{
+   p_token:workerToken,p_run_id:runId,p_result:safe,p_summary:safe.summary
+  });
   await adminRest("rpc/jarvis_finish_agent_job","POST",{p_token:workerToken,p_msg_id:msgId,p_success:true,p_error:null});
-  if(!Array.isArray(completedUpdate)||completedUpdate.length===0)
+  if(completedUpdate!==true)
    return json({success:false,run_id:runId,cancelled_or_finalized:true},200);
   await rest("action_logs",token,"POST",{user_id:user.id,workspace_id:workspaceId,action_type:"agent_run_completed",description:"Агент "+agent[0]+" завершил анализ.",input_data:{agent_key:key,project_id:projectId},result_data:{run_id:runId},status:"completed"}).catch(()=>null);
   return json({success:true,run_id:runId,agent_key:key,agent_name:agent[0],result:safe});
