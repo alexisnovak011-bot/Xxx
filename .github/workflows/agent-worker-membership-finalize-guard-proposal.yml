@@ -1,4 +1,4 @@
-name: Agent worker membership finalize guard proposal v4
+name: Agent worker membership finalize guard proposal v2 v4
 
 on:
   push:
@@ -25,3 +25,8 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/agent-worker-membership-finalize-guard.test.mjs
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/jarvis-agent-worker/index.ts
