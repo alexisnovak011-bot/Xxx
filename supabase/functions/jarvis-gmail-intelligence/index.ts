@@ -125,8 +125,6 @@ Deno.serve(async (req: Request) => {
       const existing = await sql.unsafe("select count(*)::int as total from private.gmail_message_analysis where integration_id=$1::uuid", [String(integration.id)]);
       return json({ ok: true, analyzed: 0, already_analyzed: Number(existing[0]?.total ?? 0), pending: 0, message: "Все доступные письма уже проанализированы." });
     }
-    const items = await analyzeBatch(rows);
-    const byId = new Map(items.map((x: any) => [String(x.gmail_message_id ?? ""), x]));
     let saved = 0;
     await sql.begin(async (tx: any) => {
       const currentMembership = await tx.unsafe(
@@ -139,6 +137,10 @@ Deno.serve(async (req: Request) => {
         [String(integration.id), userId, workspaceId],
       );
       if (!currentIntegration.length) throw new Error("gmail_integration_unavailable");
+      // Keep the membership lock for the entire provider call and persistence.
+      // A concurrent revoke waits; a revoke completed before this point blocks data disclosure.
+      const items = await analyzeBatch(rows);
+      const byId = new Map(items.map((x: any) => [String(x.gmail_message_id ?? ""), x]));
       for (const m of rows) {
         const a: any = byId.get(String(m.gmail_message_id));
         if (!a) continue;
