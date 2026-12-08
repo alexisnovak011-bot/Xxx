@@ -272,6 +272,14 @@ Deno.serve(async (req: Request) => {
       invitation_email_mismatch: 403,
       already_workspace_member: 409,
       confirmed_account_email_required: 403,
+      only_owner_can_invite_admin: 403,
+      only_owner_can_assign_admin: 403,
+      member_not_found: 404,
+      owner_role_is_protected: 403,
+      admin_cannot_change_another_admin: 403,
+      workspace_owner_cannot_be_removed: 403,
+      admin_cannot_remove_another_admin: 403,
+      owner_cannot_leave_workspace: 403,
     };
     return json({ error: statuses[message] ? message : "workspace_invitation_failed", details: statuses[message] ? undefined : message.slice(0, 250) }, statuses[message] || 500);
   }
