@@ -55,3 +55,13 @@ Supabase Security Advisor currently reports:
 - 1 warning: leaked-password protection is disabled.
 
 No production settings, policies, grants, functions, data, or secrets were changed. Enabling leaked-password protection would change live Auth behavior and is left for a separately approved owner decision. The private tables' no-policy status should be revisited if client grants or access paths change.
+
+## Live-definition parity review (2026-12-08)
+
+Fetched the exact live definitions of both target routines and `public.has_workspace_role(uuid,text[])` and compared their behavior with the proposal:
+
+- `private.enqueue_agent_job(uuid,uuid,text,text,text)`: signature and return shape match. Existing authentication, role allowlist, objective/idempotency validation, project/workspace check, idempotency lookup, insert, PGMQ send, and unique-violation recovery are retained. The only functional addition is replacing the non-locking membership EXISTS check with a qualifying membership-row `FOR SHARE` lock before any enqueue side effect.
+- `private.review_task_approval_internal(uuid,text)`: signature and JSON response shape match. Existing authentication, decision validation, approval row lock, owner/admin check, already-reviewed behavior, expiry check, task-reference validation, task/approval updates, rollback-on-task-mismatch, and action log are retained. The owner/admin predicate in the proposal matches the live `has_workspace_role(workspace_id, ARRAY['owner','admin'])` definition; the proposal additionally holds that membership row `FOR SHARE` for the transaction.
+- Both functions retain `SECURITY DEFINER` and an empty `search_path`. No grant statements or new entry points were added.
+
+This is a manual semantic comparison of the live catalog definitions and proposal source, not a PostgreSQL parser/typecheck or concurrency integration test. The migration remains un-applied.
