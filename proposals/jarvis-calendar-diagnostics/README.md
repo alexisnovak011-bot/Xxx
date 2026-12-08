@@ -29,5 +29,6 @@ No production data, secrets, OAuth grants, or deployed functions were changed wh
 
 ## Latest verification note
 - The sanitizer was executed directly in an isolated JavaScript runtime against synthetic email, Bearer token, Google `ya29.*` token, URL, newline/control-character and overlength inputs. All 12 source-level checks passed.
-- The GitHub Actions workflow has been added, but no run for the current candidate commit was returned. CI is not marked green.
+- GitHub Actions run `48119368443` passed the 12 source-level checks on the tested candidate commit. This does not replace Deno typecheck or live Google API testing.
 - Live Supabase was re-read: `jarvis-calendar v2` remains unchanged and does not contain the sanitizer.
+- This proposal does not fix the separately confirmed token-refresh concurrency race. Calendar and Gmail Sync both update the same `private.gmail_integrations` token fields; their refresh paths must be hardened together in a separate combined proposal.
