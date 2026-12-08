@@ -68,6 +68,7 @@ jobs:
           deno check
           supabase/functions/business-jarvis-app/index.ts
           supabase/functions/business-jarvis-web/index.ts
+          supabase/functions/jarvis-app-download/index.ts
           supabase/functions/jarvis-agent-orchestrator/index.ts
           supabase/functions/jarvis-agent-worker/index.ts
           supabase/functions/jarvis-brain/index.ts
