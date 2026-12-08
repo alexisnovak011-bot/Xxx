@@ -189,7 +189,7 @@ async function sync(req: Request, body: any) {
     headers: { Authorization: "Bearer " + accessToken },
   });
   if (listResponse.status === 401) {
-    await sql.unsafe("update private.gmail_integrations set status='needs_reauth', last_error='gmail_api_unauthorized', updated_at=now() where id=$1::uuid", [String(integration.id)]);
+    await sql.unsafe("update private.gmail_integrations set status='needs_reauth', last_error='gmail_api_unauthorized', updated_at=now() where id=$1::uuid and access_token_secret_id=$2::uuid", [String(integration.id),String(integration.access_token_secret_id)]);
     return json({ error: "gmail_reauthorization_required" }, 409);
   }
   const listData = await listResponse.json();
