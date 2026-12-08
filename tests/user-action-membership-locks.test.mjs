@@ -15,6 +15,7 @@ function body(name) {
 test("agent enqueue validates authenticated user and locks current membership", () => {
   const sql = body("enqueue_agent_job");
   assert.match(sql, /auth\.uid\(\)/);
+  assert.match(sql, /p_decision IS NULL OR p_decision NOT IN/);
   assert.match(sql, /business_workspace_members[\s\S]*?role IN \('owner','admin','member'\)[\s\S]*?FOR SHARE/);
   assert.ok(sql.indexOf("FOR SHARE") < sql.indexOf("INSERT INTO public.agent_runs"));
   assert.ok(sql.indexOf("INSERT INTO public.agent_runs") < sql.indexOf("pgmq.send"));
@@ -23,6 +24,7 @@ test("agent enqueue validates authenticated user and locks current membership", 
 test("agent enqueue retains project/workspace validation and idempotency", () => {
   const sql = body("enqueue_agent_job");
   assert.match(sql, /project_workspace_mismatch/);
+  assert.match(sql, /p_agent_key IS NULL OR p_agent_key NOT IN/);
   assert.match(sql, /idempotency_key/);
   assert.match(sql, /unique_violation/);
   assert.match(sql, /pgmq\.send/);
