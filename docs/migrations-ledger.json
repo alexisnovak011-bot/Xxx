@@ -1,0 +1,191 @@
+{
+  "project_ref": "lyjmpimrdxcowqzflpbt",
+  "exported_at": "2026-12-08",
+  "warning": "Migration listing returned versions and names only, not SQL bodies. This is a history manifest, not replayable migrations.",
+  "migrations": [
+    {
+      "version": "20261207140716",
+      "name": "grant_authenticated_memories_access"
+    },
+    {
+      "version": "20261207141744",
+      "name": "harden_memory_policies_and_internal_functions"
+    },
+    {
+      "version": "20261207142502",
+      "name": "workspace_cloud_sync_and_chat_history"
+    },
+    {
+      "version": "20261207143634",
+      "name": "business_crm_sales_finance_metrics_core"
+    },
+    {
+      "version": "20261207143646",
+      "name": "enforce_business_data_tenant_integrity"
+    },
+    {
+      "version": "20261207143703",
+      "name": "enable_owner_access_and_optimize_rls"
+    },
+    {
+      "version": "20261207143708",
+      "name": "enforce_process_project_owner_integrity"
+    },
+    {
+      "version": "20261207143721",
+      "name": "remove_duplicate_owner_policies"
+    },
+    {
+      "version": "20261207143746",
+      "name": "business_plans_and_execution_task_fields"
+    },
+    {
+      "version": "20261207144736",
+      "name": "agent_run_orchestration_core"
+    },
+    {
+      "version": "20261207145845",
+      "name": "index_business_foreign_key_relationships"
+    },
+    {
+      "version": "20261207160655",
+      "name": "remove_duplicate_memories_owner_policy"
+    },
+    {
+      "version": "20261207172615",
+      "name": "create_gmail_message_analysis"
+    },
+    {
+      "version": "20261207190448",
+      "name": "require_supplier_verification_evidence"
+    },
+    {
+      "version": "20261207191934",
+      "name": "business_finance_reporting_views"
+    },
+    {
+      "version": "20261207192321",
+      "name": "business_project_kpi_reporting"
+    },
+    {
+      "version": "20261207192330",
+      "name": "fix_business_project_kpi_cost_aggregation"
+    },
+    {
+      "version": "20261207192715",
+      "name": "business_plan_execution_metrics_view"
+    },
+    {
+      "version": "20261207195020",
+      "name": "todoist_oauth_integration"
+    },
+    {
+      "version": "20261207195532",
+      "name": "business_plan_draft_approval_flow"
+    },
+    {
+      "version": "20261207200223",
+      "name": "multi_tenant_business_workspaces_foundation"
+    },
+    {
+      "version": "20261207200526",
+      "name": "platform_owner_control_plane"
+    },
+    {
+      "version": "20261207211412",
+      "name": "protect_research_workspace_ownership"
+    },
+    {
+      "version": "20261207212204",
+      "name": "enforce_task_approval_workflow"
+    },
+    {
+      "version": "20261207212252",
+      "name": "harden_approval_rpc_and_task_table_privileges"
+    },
+    {
+      "version": "20261207212323",
+      "name": "allow_safe_cancel_of_unapproved_tasks"
+    },
+    {
+      "version": "20261207212441",
+      "name": "protect_workspace_row_identity"
+    },
+    {
+      "version": "20261207213617",
+      "name": "allow_agent_external_action_proposals_recompute_server_side"
+    },
+    {
+      "version": "20261207214032",
+      "name": "require_completed_agent_run_before_proposal_approval"
+    },
+    {
+      "version": "20261207214331",
+      "name": "restrict_agent_run_writes_to_trusted_orchestrator"
+    },
+    {
+      "version": "20261207214347",
+      "name": "grant_trusted_agent_run_writer_privileges"
+    },
+    {
+      "version": "20261207214358",
+      "name": "grant_agent_run_trigger_lookup_privileges"
+    },
+    {
+      "version": "20261207214835",
+      "name": "enable_agent_durable_queue_extensions"
+    },
+    {
+      "version": "20261207215003",
+      "name": "add_private_agent_worker_token_validator"
+    },
+    {
+      "version": "20261207215310",
+      "name": "add_idempotent_agent_queue_api"
+    },
+    {
+      "version": "20261207215355",
+      "name": "schedule_business_jarvis_agent_worker"
+    },
+    {
+      "version": "20261207215710",
+      "name": "dead_letter_unacknowledged_agent_worker_crashes"
+    },
+    {
+      "version": "20261207220835",
+      "name": "prevent_duplicate_agent_provider_calls"
+    },
+    {
+      "version": "20261207222844",
+      "name": "guard_task_cost_approval_bypass"
+    },
+    {
+      "version": "20261207224134",
+      "name": "add_searchable_memory_chunks"
+    },
+    {
+      "version": "20261207224139",
+      "name": "sync_memory_chunks_on_change"
+    },
+    {
+      "version": "20261207235006",
+      "name": "add_russian_dropshipping_supplier_verification"
+    },
+    {
+      "version": "20261208001738",
+      "name": "create_compliance_tax_privacy_registries"
+    },
+    {
+      "version": "20261208004831",
+      "name": "allow_audit_without_specialists_when_director_result_exists"
+    },
+    {
+      "version": "20261208004930",
+      "name": "allow_audit_after_terminal_specialist_failures"
+    },
+    {
+      "version": "20261208005245",
+      "name": "schedule_business_jarvis_workflow_coordinator"
+    }
+  ]
+}
