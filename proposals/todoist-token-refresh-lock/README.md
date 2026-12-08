@@ -11,7 +11,7 @@ Two requests that observe an expired access token can therefore refresh concurre
 ## Candidate correction
 
 - Fast-path a still-valid access token.
-- For an expired token, open a database transaction and select the integration row by both integration ID and authenticated user ID using `FOR UPDATE`.
+- For an expired token, open a database transaction and select the unique integration row for the authenticated user using `FOR UPDATE`.
 - Re-read the current access-token reference and expiry after obtaining the lock. If another request has already refreshed it, return that token without making another provider request.
 - Otherwise read the current refresh token and call Todoist while the integration row remains locked.
 - Create replacement Vault secrets and update the integration row in the same transaction. Delete the old access token only after a successful provider response; replace the refresh token only when Todoist returns a new one.
