@@ -1,4 +1,4 @@
-name: Plan builder atomic-save proposal
+name: Plan builder atomic-save proposal v2
 on:
   push:
     branches: [proposal/plan-builder-atomic-save]
