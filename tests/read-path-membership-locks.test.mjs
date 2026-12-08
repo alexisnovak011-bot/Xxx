@@ -17,6 +17,10 @@ test("Calendar frontend sends the active workspace with each request", () => {
   assert.match(fn, /JSON\.stringify\(\{action,workspace_id:workspaceId\}\)/);
 });
 
+test("Calendar defines only one request handler", () => {
+  assert.equal((calendar.match(/async function run\\(/g) || []).length, 1);
+});
+
 test("Calendar requires an explicit workspace and checks membership before loading the integration", () => {
   assert.match(calendar, /body\?\.workspace_id/);
   assert.match(calendar, /business_workspace_members[\s\S]*?for share/);
@@ -58,6 +62,6 @@ test("workspace invitation list locks manager membership for the duration of all
   const block = invitations.slice(start, end);
   assert.match(block, /sql\.begin\(async \(tx: any\) =>/);
   assert.match(block, /requireManagerTx\(tx, workspaceId, actor\.id\)/);
-  assert.ok(block.indexOf("requireManagerTx") < block.indexOf("from auth.users"));
+  assert.ok(block.indexOf("requireManagerTx") < block.indexOf("const members = await tx.unsafe"));
   assert.ok(block.indexOf("requireManagerTx") < block.indexOf("private.business_workspace_invitations"));
 });
