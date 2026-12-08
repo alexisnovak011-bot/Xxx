@@ -1363,12 +1363,18 @@ async function bjGeneratePlan(){
  try{
   await bjReady();
   const {workspaceId,role}=await getWorkspaceContext();if(role==="viewer")throw new Error("Роль «Наблюдатель» не может создавать планы.");
+  const requestFingerprint=JSON.stringify({workspaceId,projectId:bjProjectId,planType:bjVal("bjPlanType"),planName:bjVal("bjPlanName"),objective,startDate:bjVal("bjPlanStart")||null,endDate:bjVal("bjPlanEnd")||null});
+  let idempotencyKey="";
+  try{const savedRequest=JSON.parse(sessionStorage.getItem("bjPlanDraftRequest")||"null");if(savedRequest?.fingerprint===requestFingerprint&&typeof savedRequest.key==="string")idempotencyKey=savedRequest.key;}catch{}
+  if(!idempotencyKey&&window.__bjPlanDraftRequest?.fingerprint===requestFingerprint)idempotencyKey=window.__bjPlanDraftRequest.key;
+  if(!idempotencyKey){idempotencyKey=crypto.randomUUID();window.__bjPlanDraftRequest={fingerprint:requestFingerprint,key:idempotencyKey};try{sessionStorage.setItem("bjPlanDraftRequest",JSON.stringify(window.__bjPlanDraftRequest));}catch{}}
   const {data,error}=await sbClient.functions.invoke("jarvis-plan-builder",{body:{
-   workspace_id:workspaceId,project_id:bjProjectId,plan_type:bjVal("bjPlanType"),plan_name:bjVal("bjPlanName"),objective,
+   idempotency_key:idempotencyKey,workspace_id:workspaceId,project_id:bjProjectId,plan_type:bjVal("bjPlanType"),plan_name:bjVal("bjPlanName"),objective,
    start_date:bjVal("bjPlanStart")||null,end_date:bjVal("bjPlanEnd")||null
   }});
   if(error)throw error;
   if(!data?.success||data.status!=="draft")throw new Error(data?.details||data?.error||"Черновик плана не создан.");
+  window.__bjPlanDraftRequest=null;try{sessionStorage.removeItem("bjPlanDraftRequest");}catch{}
   await loadBusinessModules();
   if(status){
    status.replaceChildren();
