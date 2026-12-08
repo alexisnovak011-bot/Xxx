@@ -26,12 +26,72 @@ const c=await clientCreds();const response=await fetch("https://api.todoist.com/
 const scopes=String(d.scope??"").split(/[,\s]+/).filter(Boolean);if(!scopes.includes("data:read"))return htmlPage("Недостаточно разрешений","Не выдано разрешение на чтение задач и проектов. Подключите Todoist повторно и подтвердите чтение данных.");
 await sql().begin(async(tx:any)=>{const old=await tx.unsafe("select access_token_secret_id,refresh_token_secret_id from private.todoist_integrations where user_id=$1::uuid for update",[uid]);const access=await putSecret(tx,String(d.access_token),"Todoist access token");const refresh=d.refresh_token?await putSecret(tx,String(d.refresh_token),"Todoist refresh token"):null;for(const x of old){await dropSecret(tx,x.access_token_secret_id?String(x.access_token_secret_id):null);await dropSecret(tx,x.refresh_token_secret_id?String(x.refresh_token_secret_id):null);}await tx.unsafe("insert into private.todoist_integrations(user_id,access_token_secret_id,refresh_token_secret_id,access_token_expires_at,granted_scopes,status,last_error,updated_at) values($1::uuid,$2::uuid,$3::uuid,now()+($4::int*interval '1 second'),$5::text[],'connected',null,now()) on conflict(user_id) do update set access_token_secret_id=excluded.access_token_secret_id,refresh_token_secret_id=excluded.refresh_token_secret_id,access_token_expires_at=excluded.access_token_expires_at,granted_scopes=excluded.granted_scopes,status='connected',last_error=null,updated_at=now()",[uid,access,refresh,Number(d.expires_in??3600),scopes]);});
 return htmlPage("Todoist подключён","Доступ успешно подключён. Business Jarvis сможет читать задачи и проекты и добавлять новые задачи в рамках выданных разрешений.");}
-async function getAccess(i:any){const rows=await sql().unsafe("select decrypted_secret from vault.decrypted_secrets where id=$1::uuid",[i.access_token_secret_id]);const current=rows[0]?.decrypted_secret?String(rows[0].decrypted_secret):null;if(current&&i.access_token_expires_at&&new Date(i.access_token_expires_at).getTime()>Date.now()+60000)return current;if(!i.refresh_token_secret_id)throw Error("todoist_reauth_required");
-const old=await sql().unsafe("select decrypted_secret from vault.decrypted_secrets where id=$1::uuid",[i.refresh_token_secret_id]);const refresh=old[0]?.decrypted_secret?String(old[0].decrypted_secret):null;if(!refresh)throw Error("todoist_reauth_required");const c=await clientCreds();const r=await fetch("https://api.todoist.com/oauth/access_token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:c.id,client_secret:c.secret,grant_type:"refresh_token",refresh_token:refresh})});const d=await r.json();if(!r.ok||!d.access_token)throw Error("todoist_reauth_required");
-await sql().begin(async(tx:any)=>{const access=await putSecret(tx,String(d.access_token),"Todoist access token");const nextRefresh=d.refresh_token?await putSecret(tx,String(d.refresh_token),"Todoist refresh token"):null;await dropSecret(tx,String(i.access_token_secret_id));if(nextRefresh)await dropSecret(tx,String(i.refresh_token_secret_id));await tx.unsafe("update private.todoist_integrations set access_token_secret_id=$1::uuid,refresh_token_secret_id=coalesce($2::uuid,refresh_token_secret_id),access_token_expires_at=now()+($3::int*interval '1 second'),updated_at=now() where id=$4::uuid",[access,nextRefresh,Number(d.expires_in??3600),String(i.id)]);});return String(d.access_token);}
+async function getAccess(i:any,userId:string):Promise<string|null>{
+  const expiry= i.access_token_expires_at ? new Date(i.access_token_expires_at).getTime() : 0;
+  if(i.access_token_secret_id && expiry>Date.now()+60000){
+    const cached=await sql().unsafe("select decrypted_secret from vault.decrypted_secrets where id=$1::uuid",[i.access_token_secret_id]);
+    const current=cached[0]?.decrypted_secret?String(cached[0].decrypted_secret):null;
+    if(current)return current;
+  }
+
+  // Load OAuth client credentials before opening the integration transaction.
+  // The integration row is re-read and locked below because the request's
+  // initial row snapshot may have become stale while another refresh completed.
+  const c=await clientCreds();
+  return await sql().begin(async(tx:any)=>{
+    const rows=await tx.unsafe(
+      "select id,user_id,access_token_secret_id,refresh_token_secret_id,access_token_expires_at,status from private.todoist_integrations where id=$1::uuid and user_id=$2::uuid for update",
+      [String(i.id),userId]
+    );
+    const currentRow=rows[0];
+    if(!currentRow || currentRow.status!=="connected")return null;
+
+    if(currentRow.access_token_secret_id && currentRow.access_token_expires_at && new Date(currentRow.access_token_expires_at).getTime()>Date.now()+60000){
+      const cached=await tx.unsafe("select decrypted_secret from vault.decrypted_secrets where id=$1::uuid",[String(currentRow.access_token_secret_id)]);
+      const current=cached[0]?.decrypted_secret?String(cached[0].decrypted_secret):null;
+      if(current)return current;
+    }
+
+    if(!currentRow.refresh_token_secret_id){
+      await tx.unsafe("update private.todoist_integrations set status='needs_reauth',last_error='refresh_token_unavailable',updated_at=now() where id=$1::uuid",[String(currentRow.id)]);
+      return null;
+    }
+    const refreshRows=await tx.unsafe("select decrypted_secret from vault.decrypted_secrets where id=$1::uuid",[String(currentRow.refresh_token_secret_id)]);
+    const refresh=refreshRows[0]?.decrypted_secret?String(refreshRows[0].decrypted_secret):null;
+    if(!refresh){
+      await tx.unsafe("update private.todoist_integrations set status='needs_reauth',last_error='refresh_token_unavailable',updated_at=now() where id=$1::uuid",[String(currentRow.id)]);
+      return null;
+    }
+
+    const response=await fetch("https://api.todoist.com/oauth/access_token",{
+      method:"POST",
+      headers:{"Content-Type":"application/x-www-form-urlencoded"},
+      body:new URLSearchParams({client_id:c.id,client_secret:c.secret,grant_type:"refresh_token",refresh_token:refresh}),
+      signal:AbortSignal.timeout(15000)
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok || !data.access_token){
+      if(data?.error==="invalid_grant"){
+        await tx.unsafe("update private.todoist_integrations set status='needs_reauth',last_error='refresh_token_invalid',updated_at=now() where id=$1::uuid",[String(currentRow.id)]);
+        return null;
+      }
+      throw Error("todoist_token_refresh_failed");
+    }
+
+    const nextAccess=await putSecret(tx,String(data.access_token),"Todoist access token");
+    const nextRefresh=data.refresh_token?await putSecret(tx,String(data.refresh_token),"Todoist refresh token"):null;
+    await dropSecret(tx,currentRow.access_token_secret_id?String(currentRow.access_token_secret_id):null);
+    if(nextRefresh)await dropSecret(tx,String(currentRow.refresh_token_secret_id));
+    await tx.unsafe(
+      "update private.todoist_integrations set access_token_secret_id=$1::uuid,refresh_token_secret_id=coalesce($2::uuid,refresh_token_secret_id),access_token_expires_at=now()+($3::int*interval '1 second'),status='connected',last_error=null,updated_at=now() where id=$4::uuid and user_id=$5::uuid",
+      [nextAccess,nextRefresh,Number(data.expires_in??3600),String(currentRow.id),userId]
+    );
+    return String(data.access_token);
+  });
+}
 async function run(req:Request){const uid=await user(req);if(!uid)return out({error:"unauthorized"},401);const body=await req.json().catch(()=>({}));if(body.action==="start")return await start(req);const rows=await sql().unsafe("select id,access_token_secret_id,refresh_token_secret_id,access_token_expires_at,granted_scopes,status from private.todoist_integrations where user_id=$1::uuid limit 1",[uid]);const i=rows[0];if(body.action==="status")return out({connected:!!i&&i.status==="connected",needs_reauth:!i||i.status!=="connected",scopes:i?.granted_scopes??[]});if(!i||i.status!=="connected")return out({connected:false,needs_reauth:true});
 const scopes=Array.isArray(i.granted_scopes)?i.granted_scopes:[];if(!scopes.includes("data:read"))return out({connected:false,needs_reauth:true});if(body.action!=="list")return out({error:"unknown_action"},400);
-let token;try{token=await getAccess(i);}catch{return out({connected:false,needs_reauth:true,reason:"todoist_reauth_required"});}
+let token:string|null;try{token=await getAccess(i,uid);}catch(e){console.error("TODOIST_TOKEN_REFRESH_ERROR",e instanceof Error?e.message:String(e));return out({error:"todoist_token_refresh_failed",message:"Не удалось безопасно обновить доступ Todoist. Повтори попытку позже."},502);}if(!token)return out({connected:false,needs_reauth:true,reason:"todoist_reauth_required"},409);
 const headers={Authorization:"Bearer "+token};const [tr,pr]=await Promise.all([fetch("https://api.todoist.com/api/v1/tasks?limit=30",{headers}),fetch("https://api.todoist.com/api/v1/projects?limit=100",{headers})]);const td=await tr.json(),pd=await pr.json();if(!tr.ok||!pr.ok)return out({error:"todoist_api_error",message:"Todoist API не вернул список задач или проектов."},502);
 const tasks=Array.isArray(td)?td:(td.results??td.items??[]),projects=Array.isArray(pd)?pd:(pd.results??pd.items??[]);return out({connected:true,read_only_existing_data:true,can_add_tasks:scopes.includes("task:add"),tasks,projects});}
 Deno.serve(async(req:Request)=>{if(req.method==="OPTIONS")return new Response("ok",{headers:cors});const path=new URL(req.url).pathname;if(path.endsWith("/callback")&&req.method==="GET"){try{return await callback(req);}catch{return htmlPage("Ошибка подключения","Не удалось завершить подключение Todoist. Попробуйте ещё раз.");}}if(req.method!=="POST")return out({error:"method_not_allowed"},405);try{return await run(req);}catch(e){return out({error:"internal_error",message:e instanceof Error?e.message:"internal_error"},500);}});
