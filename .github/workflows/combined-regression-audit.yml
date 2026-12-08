@@ -1,4 +1,4 @@
-name: Combined proposal regression audit
+name: Combined proposal regression audit v2
 
 on:
   push:
