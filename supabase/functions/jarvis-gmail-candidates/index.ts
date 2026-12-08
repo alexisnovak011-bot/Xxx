@@ -5,6 +5,7 @@ let db:any=null;
 function database(){const url=Deno.env.get("SUPABASE_DB_URL");if(!url)throw new Error("database_configuration_missing");if(!db)db=postgres(url,{max:1,prepare:false,idle_timeout:20,connect_timeout:10});return db;}
 function json(data:unknown,status=200){return new Response(JSON.stringify(data),{status,headers:cors});}
 async function authenticate(req:Request){const auth=req.headers.get("Authorization")??"";if(!auth.startsWith("Bearer "))return null;const key=Deno.env.get("SUPABASE_ANON_KEY")??Deno.env.get("SUPABASE_PUBLISHABLE_KEY")??"";if(!key)throw new Error("auth_configuration_missing");const r=await fetch(URL+"/auth/v1/user",{headers:{apikey:key,Authorization:auth}});if(!r.ok)return null;const u=await r.json();return u?.id?String(u.id):null;}
+async function requireWorkspaceRoleTx(tx:any,workspaceId:string,userId:string,roles:string[]){const rows=await tx.unsafe("select role from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid for share",[userId,workspaceId]);if(!rows.length)throw new Error("workspace_access_revoked");const role=String(rows[0].role||"");if(!roles.includes(role))throw new Error("owner_or_admin_required");return role;}
 function asArray(v:any){if(Array.isArray(v))return v;if(v&&typeof v==="object")return [v];return [];}
 function candidateText(v:any){if(typeof v==="string")return v;if(v==null)return "";if(typeof v==="number"||typeof v==="boolean")return String(v);return JSON.stringify(v);}
 function titleOf(v:any,type:string){if(typeof v==="string")return v.trim().slice(0,240);const t=v?.title??v?.name??v?.task??v?.description??v?.company??v?.contact_name??v?.document_type;return candidateText(t||("Кандидат: "+type)).slice(0,240);}
@@ -21,27 +22,32 @@ Deno.serve(async(req:Request)=>{if(req.method==="OPTIONS")return new Response("o
  if(!workspaceId)return json({error:"workspace_not_found"},409);
  if(["review","promote"].includes(action)&&!["owner","admin"].includes(workspaceRole))return json({error:"owner_or_admin_required"},403);
  if(action==="sync"){
-  const integrations=await sql.unsafe("select id from private.gmail_integrations where user_id=$1::uuid and workspace_id=$2::uuid and provider='google' and status='connected' limit 1",[userId,workspaceId]);
-  if(!integrations.length)return json({ok:false,error:"gmail_not_connected"},409);
-  const integrationId=String(integrations[0].id);
-  const rows=await sql.unsafe("select id,gmail_message_id,category,priority,summary,action_items,contacts,opportunities,financial_documents,risks,confidence,source_subject,source_from,source_date from private.gmail_message_analysis where integration_id=$1::uuid order by source_date desc nulls last limit 100",[integrationId]);
-  let inserted=0,seen=0;
-  const fields=[["task","action_items"],["contact","contacts"],["opportunity","opportunities"],["financial_document","financial_documents"],["risk","risks"]];
-  for(const row of rows){for(const [type,field] of fields){for(const item of asArray(row[field])){const title=titleOf(item,type);if(!title)continue;const details=detailsOf(item);await sql.unsafe(`insert into public.gmail_action_candidates(user_id,workspace_id,integration_id,gmail_message_id,analysis_id,candidate_type,title,details,source_subject,source_from,source_date,confidence,raw_candidate)
+  const result=await sql.begin(async(tx:any)=>{
+   await requireWorkspaceRoleTx(tx,workspaceId,userId,["owner","admin","member"]);
+   const integrations=await tx.unsafe("select id from private.gmail_integrations where user_id=$1::uuid and workspace_id=$2::uuid and provider='google' and status='connected' limit 1 for share",[userId,workspaceId]);
+   if(!integrations.length)throw new Error("gmail_not_connected");
+   const integrationId=String(integrations[0].id);
+   const rows=await tx.unsafe("select id,gmail_message_id,category,priority,summary,action_items,contacts,opportunities,financial_documents,risks,confidence,source_subject,source_from,source_date from private.gmail_message_analysis where integration_id=$1::uuid order by source_date desc nulls last limit 100",[integrationId]);
+   let seen=0;
+   const fields=[["task","action_items"],["contact","contacts"],["opportunity","opportunities"],["financial_document","financial_documents"],["risk","risks"]];
+   for(const row of rows){for(const [type,field] of fields){for(const item of asArray(row[field])){const title=titleOf(item,type);if(!title)continue;const details=detailsOf(item);await tx.unsafe(`insert into public.gmail_action_candidates(user_id,workspace_id,integration_id,gmail_message_id,analysis_id,candidate_type,title,details,source_subject,source_from,source_date,confidence,raw_candidate)
  values($1::uuid,$2::uuid,$3::uuid,$4,$5::uuid,$6,$7,$8,$9,$10,$11,$12::numeric,$13::jsonb)
  on conflict(workspace_id,user_id,gmail_message_id,candidate_type,title) do update set details=case when public.gmail_action_candidates.status='pending' then excluded.details else public.gmail_action_candidates.details end,raw_candidate=case when public.gmail_action_candidates.status='pending' then excluded.raw_candidate else public.gmail_action_candidates.raw_candidate end,updated_at=now()`,
  [userId,workspaceId,integrationId,String(row.gmail_message_id),String(row.id),type,title,details,String(row.source_subject||""),String(row.source_from||""),row.source_date,row.confidence??null,JSON.stringify(item??{})]);
- seen++;inserted++;
- }}}
-  const counts=await sql.unsafe("select status,count(*)::int as count from public.gmail_action_candidates where user_id=$1::uuid and workspace_id=$2::uuid group by status",[userId,workspaceId]);
-  return json({ok:true,processed:rows.length,candidates_seen:seen,status_counts:counts,message:"Кандидаты сохранены для проверки. Задачи и CRM-записи не создавались."});
+   seen++;
+   }}}
+   const counts=await tx.unsafe("select status,count(*)::int as count from public.gmail_action_candidates where user_id=$1::uuid and workspace_id=$2::uuid group by status",[userId,workspaceId]);
+   return {ok:true,processed:rows.length,candidates_seen:seen,status_counts:counts,message:"Кандидаты сохранены для проверки. Задачи и CRM-записи не создавались."};
+  });
+  return json(result);
  }
  if(action==="promote"){
   if(body.confirm!==true)return json({error:"explicit_confirmation_required"},400);
   const id=String(body.id||"");if(!id)return json({error:"candidate_id_required"},400);
   const projectId=body.project_id?String(body.project_id):null;
-  if(projectId){const owned=await sql.unsafe("select id from public.business_projects where id=$1::uuid and workspace_id=$2::uuid",[projectId,workspaceId]);if(!owned.length)return json({error:"project_not_found_or_forbidden"},404);}
   const result=await sql.begin(async(tx:any)=>{
+   await requireWorkspaceRoleTx(tx,workspaceId,userId,["owner","admin"]);
+   if(projectId){const owned=await tx.unsafe("select id from public.business_projects where id=$1::uuid and workspace_id=$2::uuid",[projectId,workspaceId]);if(!owned.length)throw new Error("project_not_found_or_forbidden");}
    const rows=await tx.unsafe("select * from public.gmail_action_candidates where id=$1::uuid and user_id=$2::uuid and workspace_id=$3::uuid for update",[id,userId,workspaceId]);
    if(!rows.length)throw new Error("candidate_not_found");
    const c=rows[0];
@@ -82,6 +88,7 @@ Deno.serve(async(req:Request)=>{if(req.method==="OPTIONS")return new Response("o
   const id=String(body.id||"");const status=String(body.status||"");
   if(!id||!["approved","rejected","pending"].includes(status))return json({error:"invalid_review"},400);
   const reviewed=await sql.begin(async(tx:any)=>{
+   await requireWorkspaceRoleTx(tx,workspaceId,userId,["owner","admin"]);
    const rows=await tx.unsafe("select id,status,title,candidate_type,created_task_id,created_customer_id,gmail_message_id from public.gmail_action_candidates where id=$1::uuid and user_id=$2::uuid and workspace_id=$3::uuid for update",[id,userId,workspaceId]);
    if(!rows.length)throw new Error("candidate_not_found");
    const c=rows[0];
@@ -98,4 +105,4 @@ Deno.serve(async(req:Request)=>{if(req.method==="OPTIONS")return new Response("o
   return json({ok:true,candidates:rows});
  }
  return json({error:"unknown_action"},400);
-}catch(e){const m=e instanceof Error?e.message:String(e);console.error("gmail-candidates-error",m);return json({error:"candidates_unavailable",details:m.slice(0,350)},500);}});
+}catch(e){const m=e instanceof Error?e.message:String(e);if(m==="workspace_access_revoked"||m==="owner_or_admin_required")return json({error:"workspace_access_denied"},403);if(m==="gmail_not_connected")return json({ok:false,error:"gmail_not_connected"},409);if(m==="project_not_found_or_forbidden")return json({error:"project_not_found_or_forbidden"},404);console.error("gmail-candidates-error",m);return json({error:"candidates_unavailable",details:m.slice(0,350)},500);}});
