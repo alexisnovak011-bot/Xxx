@@ -55,6 +55,7 @@ jobs:
           tests/google-token-refresh-locks.test.mjs
           tests/google-token-refresh-postgres.test.mjs
           tests/memory-embedding-save-result.test.mjs
+          tests/membership-migrations-postgres.test.mjs
           tests/orchestrator-context-specs.test.mjs
           tests/plan-builder-atomic-save.test.mjs
           tests/todoist-token-refresh-lock.test.mjs
