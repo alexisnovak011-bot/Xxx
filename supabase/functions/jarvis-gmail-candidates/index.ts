@@ -101,7 +101,7 @@ Deno.serve(async(req:Request)=>{if(req.method==="OPTIONS")return new Response("o
  }
  if(action==="list"){
   const status=String(body.status||"pending");if(!["pending","approved","rejected","all"].includes(status))return json({error:"invalid_status"},400);
-  const rows=await sql.unsafe("select id,candidate_type,title,details,source_subject,source_from,source_date,confidence,status,created_at,created_task_id,created_customer_id,promoted_at from public.gmail_action_candidates where user_id=$1::uuid and workspace_id=$2::uuid and ($3='all' or status=$3) order by created_at desc limit 100",[userId,workspaceId,status]);
+  const rows=await sql.begin(async(tx:any)=>{await requireWorkspaceRoleTx(tx,workspaceId,userId,["owner","admin","member","viewer"]);return await tx.unsafe("select id,candidate_type,title,details,source_subject,source_from,source_date,confidence,status,created_at,created_task_id,created_customer_id,promoted_at from public.gmail_action_candidates where user_id=$1::uuid and workspace_id=$2::uuid and ($3='all' or status=$3) order by created_at desc limit 100",[userId,workspaceId,status]);});
   return json({ok:true,candidates:rows});
  }
  return json({error:"unknown_action"},400);

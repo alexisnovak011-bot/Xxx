@@ -6,7 +6,7 @@ const source = readFileSync(new URL("../supabase/functions/jarvis-workspace-invi
 
 test("manager authorization is rechecked and row-locked inside write transactions", () => {
   assert.match(source, /async function requireManagerTx[\s\S]*?role in \('owner','admin'\) for share/i);
-  assert.equal((source.match(/requireManagerTx\(tx, workspaceId, actor\.id\)/g) || []).length, 4);
+  assert.equal((source.match(/requireManagerTx\(tx, workspaceId, actor\.id\)/g) || []).length, 5);
 });
 
 test("create invitation locks manager membership before transactional writes", () => {

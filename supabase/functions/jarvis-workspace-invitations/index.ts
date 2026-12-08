@@ -125,18 +125,20 @@ Deno.serve(async (req: Request) => {
     const actorRole = await requireManager(sql, workspaceId, actor.id);
 
     if (action === "list") {
-      const [members, invitations, workspace] = await Promise.all([
-        sql.unsafe(
+      const result = await sql.begin(async (tx: any) => {
+        await requireManagerTx(tx, workspaceId, actor.id);
+        const members = await tx.unsafe(
           "select m.user_id,m.role,m.created_at,u.email,p.display_name from public.business_workspace_members m join auth.users u on u.id=m.user_id left join public.profiles p on p.id=m.user_id where m.workspace_id=$1::uuid order by case m.role when 'owner' then 0 when 'admin' then 1 when 'member' then 2 else 3 end,m.created_at asc",
           [workspaceId],
-        ),
-        sql.unsafe(
+        );
+        const invitations = await tx.unsafe(
           "select id,email,role,created_at,expires_at,accepted_at,revoked_at from private.business_workspace_invitations where workspace_id=$1::uuid order by created_at desc limit 100",
           [workspaceId],
-        ),
-        sql.unsafe("select id,name from public.business_workspaces where id=$1::uuid", [workspaceId]),
-      ]);
-      return json({ ok: true, workspace: workspace[0] ?? null, members, invitations });
+        );
+        const workspace = await tx.unsafe("select id,name from public.business_workspaces where id=$1::uuid", [workspaceId]);
+        return { workspace: workspace[0] ?? null, members, invitations };
+      });
+      return json({ ok: true, ...result });
     }
 
     if (action === "create") {
