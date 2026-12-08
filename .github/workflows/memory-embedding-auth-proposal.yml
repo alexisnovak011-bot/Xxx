@@ -1,4 +1,4 @@
-name: Memory embedding auth proposal checks
+name: Memory embedding auth proposal checks v2
 # Source-only CI: does not connect to Supabase or invoke Yandex APIs.
 
 on:
