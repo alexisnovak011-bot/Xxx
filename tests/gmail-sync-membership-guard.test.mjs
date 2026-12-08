@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const source = await readFile(new URL("../supabase/functions/jarvis-gmail-sync/index.ts", import.meta.url), "utf8");
+const sync = source.slice(source.indexOf("async function sync("), source.indexOf("Deno.serve("));
+const persistence = sync.slice(sync.indexOf("try {\n    await sql.begin"), sync.indexOf("return json({ ok: true"));
+
+test("sync rechecks membership inside the persistence transaction", () => {
+  assert.match(persistence, /from public\.business_workspace_members where user_id=\$1::uuid and workspace_id=\$2::uuid for share/);
+  assert.match(persistence, /if \(!currentMembership\.length\) throw new Error\("workspace_access_revoked"\)/);
+});
+
+test("membership lock is acquired before any email row is written", () => {
+  const lock = persistence.indexOf("for share");
+  const insert = persistence.indexOf("insert into private.gmail_messages");
+  assert.ok(lock >= 0 && insert > lock);
+});
+
+test("revoked membership aborts transaction and returns 403", () => {
+  assert.match(persistence, /catch \(error\)/);
+  assert.match(persistence, /error\.message === "workspace_access_revoked"/);
+  assert.match(persistence, /return json\(\{ error: "workspace_access_denied" \}, 403\)/);
+});
+
+test("initial authentication and membership check remain in place", () => {
+  assert.match(sync, /const user = await authenticatedUser\(req\)/);
+  assert.match(sync, /if \(!membership\.length\) return json\(\{ error: "workspace_access_denied" \}, 403\)/);
+});
+
+test("successful sync response is only returned after transaction completes", () => {
+  assert.ok(sync.indexOf("await sql.begin") < sync.indexOf("return json({ ok: true"));
+});
