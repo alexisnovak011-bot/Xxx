@@ -10,6 +10,7 @@ on:
     paths:
       - 'supabase/functions/jarvis-todoist/**'
       - 'tests/todoist-token-refresh-lock.test.mjs'
+      - 'tests/todoist-token-refresh-postgres.test.mjs'
       - '.github/workflows/todoist-token-refresh-lock-proposal.yml'
 
 permissions:
