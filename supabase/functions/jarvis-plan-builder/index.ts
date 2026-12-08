@@ -156,7 +156,7 @@ Deno.serve(async (req: Request) => {
       const priority = ["low","medium","high","urgent"].includes(t.priority) ? t.priority : "medium";
       const category = ["research","operations","marketing","sales","finance","product","customer","legal"].includes(t.category) ? t.category : "operations";
       const cost = t.estimated_cost === null || t.estimated_cost === undefined ? null : Number(t.estimated_cost);
-      const safeCost = Number.isFinite(cost) && cost >= 0 ? cost : null;
+      const safeCost = cost !== null && Number.isFinite(cost) && cost >= 0 ? cost : null;
       const taskText = (String(t.title || "") + " " + String(t.description || "")).toLocaleLowerCase("ru-RU");
       // Conservative fail-safe: phrases implying contact, commitment, publication,
       // account/store launch, price/catalog changes or legal filings require owner approval.
