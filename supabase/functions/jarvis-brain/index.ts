@@ -394,9 +394,10 @@ function isMemoryDeleteConfirmation(message: string) {
 function memoryDeleteTarget(message: string) {
   return message.trim()
     .replace(/^(?:пожалуйста[,!\s]*)?(?:удали|удалить|забудь|убери)\s+/i, "")
+    .replace(/^(?:эту\s+|данную\s+)?(?:запись|факт|сведение|пункт)\s+(?:(?:о|об|про)\s+)?/i, "")
+    .replace(/^(?:это|эту)\s+/i, "")
     .replace(/^(?:из\s+)?(?:постоянной\s+)?памят(?:и|ь)\s*/i, "")
-    .replace(/^(?:эту\s+)?(?:запись|факт|сведение)\s+(?:(?:о|об|про)\s+)?/i, "")
-    .replace(/\s+(?:из\s+)?(?:постоянной\s+)?памят(?:и|ь)[.!\s]*$/i, "")
+    .replace(/\s+(?:из\s+)?(?:постоянной\s+)?памят(?:и|ь)[.!?\s]*$/i, "")
     .replace(/[.!?]+$/g, "")
     .trim();
 }
