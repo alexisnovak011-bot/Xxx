@@ -1,0 +1,27 @@
+name: User action membership locks proposal
+on:
+  push:
+    branches:
+      - proposal/user-action-membership-locks
+    paths:
+      - "supabase/migrations/20261208230000_user_action_membership_locks.sql"
+      - "tests/user-action-membership-locks.test.mjs"
+      - ".github/workflows/user-action-membership-locks.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/migrations/20261208230000_user_action_membership_locks.sql"
+      - "tests/user-action-membership-locks.test.mjs"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test tests/user-action-membership-locks.test.mjs
