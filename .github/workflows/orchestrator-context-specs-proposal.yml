@@ -1,4 +1,4 @@
-name: Orchestrator context specs proposal checks v2
+name: Orchestrator context specs proposal v2 checks v2
 # Source-only CI: does not connect to Supabase or invoke Yandex APIs.
 
 on:
@@ -21,3 +21,8 @@ jobs:
         with:
           node-version: 20
       - run: node --test tests/orchestrator-context-specs.test.mjs
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/jarvis-agent-orchestrator/index.ts
