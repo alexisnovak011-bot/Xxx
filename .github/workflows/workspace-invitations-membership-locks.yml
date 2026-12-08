@@ -1,0 +1,25 @@
+name: Workspace invitations membership-lock proposal
+on:
+  push:
+    branches:
+      - proposal/workspace-invitations-membership-locks
+    paths:
+      - "supabase/functions/jarvis-workspace-invitations/**"
+      - "tests/workspace-invitations-membership-locks.test.mjs"
+      - ".github/workflows/workspace-invitations-membership-locks.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/functions/jarvis-workspace-invitations/**"
+      - "tests/workspace-invitations-membership-locks.test.mjs"
+      - ".github/workflows/workspace-invitations-membership-locks.yml"
+jobs:
+  source-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/workspace-invitations-membership-locks.test.mjs
