@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const source = await readFile(new URL("../supabase/functions/jarvis-web-research/index.ts", import.meta.url), "utf8");
+
+test("web research checks an active workspace role under a row lock", () => {
+  assert.match(source, /business_workspace_members[\s\S]*?role in \('owner','admin','member'\) for share/i);
+  assert.match(source, /database\(\)\.begin\(async \(tx: any\)/);
+  assert.ok(source.indexOf("business_workspace_members") < source.indexOf("insert into public.business_research_runs"));
+});
+
+test("project validation and research-run creation share the same transaction", () => {
+  const start = source.indexOf("const started: any = await database().begin");
+  const end = source.indexOf("if (started.error ===", start);
+  const transaction = source.slice(start, end);
+  assert.ok(transaction.indexOf("business_projects") < transaction.indexOf("insert into public.business_research_runs"));
+  assert.match(transaction, /workspace_id=\$2::uuid/);
+  assert.match(transaction, /returning id/);
+});
+
+test("no service-role REST time-of-check/time-of-use path remains for membership or run creation", () => {
+  assert.doesNotMatch(source, /adminRest\(\s*`business_workspace_members/);
+  assert.doesNotMatch(source, /adminRest\("business_research_runs/);
+});
+
+test("research query is bounded to the database's 2000-character constraint", () => {
+  assert.match(source, /const marketQuery = \(query \+[\s\S]*?\.slice\(0, 2000\)/);
+});
+
+test("workspace and project IDs are validated as UUIDs before SQL casts", () => {
+  assert.match(source, /const uuidPattern = \/\^\[0-9a-f\]\{8\}/);
+  assert.match(source, /if \(projectId && !uuidPattern\.test\(projectId\)\)/);
+});
