@@ -35,3 +35,10 @@ test("compliance, tax and privacy context sources are loaded independently", () 
 test("all declared sources have a non-empty table and select list", () => {
   assert.ok(specs.every(([, table, columns]) => table && columns));
 });
+
+test("context keys and table names are unique", () => {
+  const keys = specs.map(([key]) => key);
+  const tables = specs.map(([, table]) => table);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.equal(new Set(tables).size, tables.length);
+});
