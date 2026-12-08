@@ -26,3 +26,8 @@ A Node.js built-in test suite checks redaction of email/token/URL patterns, cont
 6. Only then consider a separately approved production deployment.
 
 No production data, secrets, OAuth grants, or deployed functions were changed while preparing this proposal.
+
+## Latest verification note
+- The sanitizer was executed directly in an isolated JavaScript runtime against synthetic email, Bearer token, Google `ya29.*` token, URL, newline/control-character and overlength inputs. All 12 source-level checks passed.
+- The GitHub Actions workflow has been added, but no run for the current candidate commit was returned. CI is not marked green.
+- Live Supabase was re-read: `jarvis-calendar v2` remains unchanged and does not contain the sanitizer.
