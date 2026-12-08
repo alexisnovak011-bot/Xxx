@@ -1,0 +1,26 @@
+name: Memory embedding save result proposal
+
+on:
+  push:
+    branches:
+      - proposal/memory-embedding-save-result
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'supabase/functions/jarvis-memory-embeddings/**'
+      - 'tests/memory-embedding-save-result.test.mjs'
+      - '.github/workflows/memory-embedding-save-result-proposal.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  source-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/memory-embedding-save-result.test.mjs
