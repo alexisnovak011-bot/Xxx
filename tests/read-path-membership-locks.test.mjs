@@ -18,7 +18,7 @@ test("Calendar frontend sends the active workspace with each request", () => {
 });
 
 test("Calendar defines only one request handler", () => {
-  assert.equal((calendar.match(/async function run\\(/g) || []).length, 1);
+  assert.equal((calendar.match(/async function run\(/g) || []).length, 1);
 });
 
 test("Calendar requires an explicit workspace and checks membership before loading the integration", () => {
