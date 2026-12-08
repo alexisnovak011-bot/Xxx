@@ -40,5 +40,5 @@ test("AI analysis runs exactly once while the membership lock is held", () => {
   const insert = transaction.indexOf("insert into private.gmail_message_analysis");
   assert.ok(analysis > transaction.indexOf("workspace_access_revoked"));
   assert.ok(analysis < insert);
-  assert.equal((source.match(/await analyzeBatch\\(rows\\)/g) || []).length, 1);
+  assert.equal(source.split("await analyzeBatch(rows)").length - 1, 1);
 });
