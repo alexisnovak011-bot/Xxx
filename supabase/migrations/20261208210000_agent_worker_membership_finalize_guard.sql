@@ -21,6 +21,15 @@ BEGIN
     RAISE EXCEPTION 'worker_unauthorized' USING errcode='42501';
   END IF;
 
+  IF p_parent_run_id IS NULL THEN
+    RAISE EXCEPTION 'parent_run_required' USING errcode='22023';
+  END IF;
+
+  -- Match the private enqueue function's lock order to avoid advisory/row-lock inversion.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_parent_run_id::text, 0)
+  );
+
   SELECT * INTO v_parent
   FROM public.agent_runs
   WHERE id = p_parent_run_id
