@@ -29,3 +29,8 @@ The GitHub Actions workflow is source-only and does not connect to Supabase or i
 ## Production boundary
 
 No production function, database row, queue, cron job, secret, or deployment was changed. The live orchestrator source remains unchanged. Deployment requires separate review and explicit approval.
+
+
+## Additional live schema verification
+
+After preparing the candidate, its 14 table/column definitions were compared read-only against `information_schema.columns` in the active Supabase project. All 14 sources passed; no selected column was missing. This validates the candidate's declared context field names against the current schema, but does not execute the orchestrator or prove that authenticated row-level access succeeds. GitHub Actions currently shows no run/status for the test commit; CI remains unconfirmed.
