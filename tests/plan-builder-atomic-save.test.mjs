@@ -120,10 +120,17 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
     `);
 
     await db.unsafe(migration);
-    await db.unsafe("SET ROLE authenticated");
     const userId = randomUUID(), workspaceId = randomUUID(), projectId = randomUUID();
-    await db.unsafe("SELECT set_config('request.jwt.claim.sub',$1,false)", [userId]);
+    // Seed fixture rows and the failure trigger as the database owner before switching to the RLS-limited role.
     await db.unsafe("INSERT INTO public.business_projects(id,user_id,workspace_id) VALUES($1::uuid,$2::uuid,$3::uuid)", [projectId,userId,workspaceId]);
+    await db.unsafe(`
+      CREATE FUNCTION public.reject_test_log() RETURNS trigger LANGUAGE plpgsql AS $
+      BEGIN IF NEW.description='force rollback' THEN RAISE EXCEPTION 'forced audit failure'; END IF; RETURN NEW; END $;
+      CREATE TRIGGER reject_test_log BEFORE INSERT ON public.action_logs
+      FOR EACH ROW EXECUTE FUNCTION public.reject_test_log();
+    `);
+    await db.unsafe("SET ROLE authenticated");
+    await db.unsafe("SELECT set_config('request.jwt.claim.sub',$1,false)", [userId]);
 
     const plan = {
       user_id:userId, workspace_id:workspaceId, project_id:projectId,
@@ -160,12 +167,6 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
     assert.equal(counts[0].logs,1);
 
     const failingKey = randomUUID();
-    await db.unsafe(`
-      CREATE FUNCTION public.reject_test_log() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN IF NEW.description='force rollback' THEN RAISE EXCEPTION 'forced audit failure'; END IF; RETURN NEW; END $$;
-      CREATE TRIGGER reject_test_log BEFORE INSERT ON public.action_logs
-      FOR EACH ROW EXECUTE FUNCTION public.reject_test_log();
-    `);
     await assert.rejects(() => invoke(plan,{...action,description:"force rollback"},failingKey),/forced audit failure/);
     const rolledBack = await db.unsafe("SELECT count(*)::int AS count FROM public.business_plans WHERE idempotency_key=$1::uuid",[failingKey]);
     assert.equal(rolledBack[0].count,0);
