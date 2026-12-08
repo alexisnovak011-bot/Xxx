@@ -36,3 +36,7 @@ The GitHub Actions workflow is source-only and does not call Supabase or Yandex.
 ## Production boundary
 
 No live function, database row, embedding, queue, cron job, secret, or deployment was changed. Production remains `jarvis-memory-embeddings v3`. Deployment requires separate review and explicit approval.
+
+## Integration note
+
+This branch is the original isolated Bearer-parser fix. It is retained as audit history, but it is superseded for combined integration by `proposal/memory-embedding-save-result`, which now includes both this Bearer fix and the save-result accounting fix plus a regression assertion. Do not merge this branch over the combined branch's `jarvis-memory-embeddings` source, because doing so could discard the save-result correction.
