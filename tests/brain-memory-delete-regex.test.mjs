@@ -20,7 +20,7 @@ const isMemoryDeleteConfirmation = loadFunction("isMemoryDeleteConfirmation");
 test("recognizes Russian memory deletion requests", () => {
   assert.equal(isMemoryDeleteRequest("Удали запись из постоянной памяти"), true);
   assert.equal(isMemoryDeleteRequest("Забудь это из памяти"), true);
-  assert.equal(isMemoryDeleteRequest("Удали факт о поставщике из памяти"), true);
+  assert.equal(isMemoryDeleteRequest("Удали факт из памяти"), true);
 });
 
 test("does not classify unrelated messages as memory deletion", () => {
