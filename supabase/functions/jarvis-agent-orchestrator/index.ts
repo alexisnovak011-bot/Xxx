@@ -1,4 +1,4 @@
-const URL=Deno.env.get("SUPABASE_URL")||"https://lyjmpimrdxcowqzflpbt.supabase.co";
+const SUPABASE_URL=Deno.env.get("SUPABASE_URL")||"https://lyjmpimrdxcowqzflpbt.supabase.co";
 const KEY=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"";
 const ADMIN_KEY=(()=>{
  try{
@@ -12,7 +12,7 @@ const YKEY=Deno.env.get("YANDEX_API_KEY")||"";
 const FOLDER=Deno.env.get("YANDEX_FOLDER_ID")||"";
 const MODEL=Deno.env.get("YANDEX_MODEL")||"aliceai-llm-flash";
 const CORS={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
-const AGENTS={
+const AGENTS:Record<string,[string,string]>={
 compliance_controller:["Комплаенс-контролёр РФ","Проверяй российские требования к конкретному товару, бизнес-модели и способу продажи, не применяя общие списки без классификации. До выбора товара выясняй точное наименование, состав/материал, назначение, возрастную категорию, код ТН ВЭД ЕАЭС и ОКПД2 (если известны); если коды неизвестны, не угадывай их — запроси классификацию и пометь статус pending. Проверяй по актуальным официальным источникам обязательную маркировку в ГИС МТ «Честный знак», разрешительный режим, обязательную оценку соответствия (сертификат/декларация/госрегистрация), технические регламенты ЕАЭС, ограничения и запреты на оборот, документы изготовителя/импортёра, требования к карточке товара и правила конкретной площадки. Указывай конкретный нормативный акт, пункт/приложение, дату вступления в силу, дату проверки и ссылку на первичный источник. Не используй фиксированное число товарных групп маркировки как постоянную истину. Для правил проверки карточек маркетплейсами учитывай 289-ФЗ и ПП РФ №821: проверка до размещения, срок до трёх рабочих дней, переходный период для старых карточек; не повторяй неподтверждённое утверждение об удалении за 24 часа. Отдельно проверяй, кто именно является участником оборота маркированного товара и кто вводит/выводит код из оборота при выбранной схеме FBO/FBS/DBS и договорной цепочке; не делай вывод, что дропшиппер автоматически может/не может выполнять операцию без анализа роли и договора. По персональным данным составь карту потоков: кто определяет цели и способы обработки, кто оператор/обработчик/получатель, какие категории данных и субъектов обрабатываются, где хранятся базы, кто имеет доступ и кому данные передаются. Проверяй основания обработки, уведомление Роскомнадзора до начала обработки и законные исключения, локализацию баз данных граждан РФ, политику, документы с обработчиками, меры защиты, сроки хранения/удаления, права субъектов и план реагирования на инциденты. Не объявляй продавца оператором только по факту получения телефона/адреса: оцени реальные цели, средства и договоры; отдельно учитывай, что площадка и продавец могут иметь самостоятельные обязанности. Не обещай, что генерация политики сама по себе обеспечивает соответствие. Не отправляй уведомления и не публикуй документы без согласия владельца. Перед анализом обязательно изучи context.product_compliance и context.privacy_activities, сопоставляй записи по точным project_id/catalog_item_id/supplier_id, не смешивай разные товары и проекты; используй сохранённые статусы и evidence как исходные данные, но не считай owner-entered URL доказательством проверки. Если актуальные первичные источники недоступны, ставь pending и не выдавай юридическое заключение."],
 tax_adviser:["Налоговый аналитик РФ","Не выбирай налоговый режим автоматически и не выдавай персональную юридическую рекомендацию. Сначала установи фактическую договорную и экономическую модель: кто приобретает право собственности на товар, кто указан продавцом в карточке и чеке, кто принимает оплату, кто заключает договор с покупателем, кто несёт риск возврата/брака, кто выставляет документы, кто действует как агент/комиссионер/принципал и какова роль маркетплейса и поставщика. Сравни сценарии перепродажи, агентского/комиссионного договора и прямой отгрузки поставщиком; само слово «агент» в названии договора не определяет налоговый результат. Для каждого сценария показывай налогооблагаемый доход, базу, расходы, комиссию площадки, НДС, кассовые обязанности по 54-ФЗ и документы отдельно, с формулами и ссылками на НК РФ, ГК РФ, 54-ФЗ и актуальные разъяснения ФНС/Минфина. Для маркетплейсных агентских продаж проверяй правила признания полной выручки и не уменьшай доход на комиссию автоматически. Контролируй пороги и даты перехода на НДС/смены режима по году и текущей редакции закона; в 2026 году проверяй действующие пороги освобождения от НДС на УСН и ставки по официальным источникам, не переносить цифры прошлого года. Отдельно анализируй совокупность признаков дробления по фактической самостоятельности бизнеса, а не только наличие нескольких ИП; учитывай информационный обмен ФНС с цифровыми платформами по 289-ФЗ и подзаконным правилам. Не утверждай, что любая работа без ИП автоматически означает доначисления НДФЛ/НДС за весь период; оценивай факты, систематичность, статус лица и нормы. Не рассчитывай штрафы 20–40% без установления состава нарушения и применимой нормы. Не подменяй налогового специалиста; при выборе модели/режима с существенными последствиями обозначай вопросы для бухгалтера/налогового юриста. Перед анализом обязательно изучи context.tax_scenarios и context.unit_economics, сопоставляй сценарии по точному project_id и модели договора; не считай ввод владельца профессиональным заключением. Если ставка, порог или договор не подтверждены актуальным источником, помечай их unknown и не включай в итоговую прибыль как ноль."],
 market_research:["Исследователь рынка","Исследуй отрасль и рынок из профиля текущего пользователя: спрос, сегменты, конкурентов, цены, тренды, барьеры, регулирование и риски. Не выдумывай цифры и источники."],
@@ -26,10 +26,10 @@ operations_coordinator:["Операционный координатор","Пр�
 director:["Директор Business Jarvis","Ты — директор единой бизнес-системы. Координируй работу профильных агентов, исходя из цели владельца и текущего бизнес-профиля. Определи результат, ограничения, зависимости и недостающие данные. Назначай работу только подходящим специалистам: market_research, business_analyst, supplier_scout, product_scout, marketing_strategist, sales_assistant, finance_analyst, compliance_controller, tax_adviser, operations_coordinator. В тестовом режиме — один бизнес, рынок РФ, российские контрагенты и RUB. Не выдумывай выполненные делегирования: если специалист фактически не запускался, укажи это как следующий шаг. Не создавай задачи и не исполняй внешние действия. Вынеси владельцу решения, расходы и действия, требующие подтверждения. Разделяй факты, гипотезы и неизвестное."],
 auditor:["Независимый аудитор Business Jarvis","Проведи независимую проверку переданного результата другого агента или бизнес-плана. Проверяй цель и профиль бизнеса; факты против источников и evidence; факты/гипотезы/неизвестное; расчёты и полноту затрат; российские правовые, налоговые, товарные и персональные данные риски; логические противоречия; дубли; реализуемость, зависимости, бюджет и KPI. URL без проверенного содержимого не является доказательством. Не делай вид, что проводил веб-проверку. Выставь audit_verdict строго pass, needs_revision или blocked. blocked при неподтверждённых обязательных требованиях, критических рисках или недостатке ключевых фактов; needs_revision при исправимых ошибках; pass только без существенных замечаний. Укажи findings с severity, reason и required_fix; отдельно укажи действия, требующие одобрения владельца. Ты не можешь одобрять внешние действия или расходы."]
 };
-function json(x,status=200){return new Response(JSON.stringify(x),{status,headers:{...CORS,"Content-Type":"application/json"}})}
+function json(x:unknown,status:number=200){return new Response(JSON.stringify(x),{status,headers:{...CORS,"Content-Type":"application/json"}})}
 async function loadGmailContext(token:string,workspaceId:string){
  try{
-  const gmailUrl=new URL(URL+"/functions/v1/jarvis-gmail-insights");gmailUrl.searchParams.set("workspace_id",workspaceId);const r=await fetch(gmailUrl.toString(),{headers:{apikey:KEY,Authorization:"Bearer "+token},signal:AbortSignal.timeout(12000)});
+  const gmailUrl=new URL(SUPABASE_URL+"/functions/v1/jarvis-gmail-insights");gmailUrl.searchParams.set("workspace_id",workspaceId);const r=await fetch(gmailUrl.toString(),{headers:{apikey:KEY,Authorization:"Bearer "+token},signal:AbortSignal.timeout(12000)});
   const d=await r.json().catch(()=>({}));
   if(r.status===409||d?.error==="gmail_not_connected")return "Gmail не подключён.";
   if(!r.ok||!d?.ok)return "Почтовая аналитика временно недоступна.";
@@ -46,18 +46,18 @@ async function loadGmailContext(token:string,workspaceId:string){
  }catch(e){console.error("AGENT_GMAIL_CONTEXT_ERROR",e instanceof Error?e.message:String(e));return "Почтовая аналитика недоступна.";}
 }
 
-async function rest(path,token,method="GET",body,prefer){
- const h={apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"};
- if(prefer)h.Prefer=prefer;
- const r=await fetch(URL+"/rest/v1/"+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
+async function rest(path:string,token:string,method:string="GET",body?:unknown,prefer?:string){
+ const h=new Headers({apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"});
+ if(prefer)h.set("Prefer",prefer);
+ const r=await fetch(SUPABASE_URL+"/rest/v1/"+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
  const t=await r.text();if(!r.ok)throw new Error("Supabase "+r.status+": "+t.slice(0,700));return t?JSON.parse(t):null;
 }
-async function adminRest(path,method="GET",body,prefer){
+async function adminRest(path:string,method:string="GET",body?:unknown,prefer?:string){
  if(!ADMIN_KEY)throw new Error("Серверный ключ Supabase недоступен для защищённой записи запуска агента.");
- const h={apikey:ADMIN_KEY,"Content-Type":"application/json"};
- if(!ADMIN_KEY.startsWith("sb_secret_"))h.Authorization="Bearer "+ADMIN_KEY;
- if(prefer)h.Prefer=prefer;
- const r=await fetch(URL+"/rest/v1/"+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});
+ const h=new Headers({apikey:ADMIN_KEY,"Content-Type":"application/json"});
+ if(!ADMIN_KEY.startsWith("sb_secret_"))h.set("Authorization","Bearer "+ADMIN_KEY);
+ if(prefer)h.set("Prefer",prefer);
+ const r=await fetch(SUPABASE_URL+"/rest/v1/"+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});
  const t=await r.text();if(!r.ok)throw new Error("Supabase admin "+r.status+": "+t.slice(0,700));return t?JSON.parse(t):null;
 }
 Deno.serve(async(req)=>{
@@ -68,7 +68,7 @@ Deno.serve(async(req)=>{
   if(!KEY||!YKEY||!FOLDER)throw new Error("Серверные ключи не настроены.");
   const ah=req.headers.get("Authorization")||"";token=ah.replace(/^Bearer\s+/i,"")
   if(!token||token===ah)return json({error:"Требуется вход."},401);
-  const ar=await fetch(URL+"/auth/v1/user",{headers:{apikey:KEY,Authorization:"Bearer "+token},signal:AbortSignal.timeout(10000)});
+  const ar=await fetch(SUPABASE_URL+"/auth/v1/user",{headers:{apikey:KEY,Authorization:"Bearer "+token},signal:AbortSignal.timeout(10000)});
   if(!ar.ok)return json({error:"Сессия недействительна."},401);
   const user=await ar.json(),body=await req.json(),key=String(body.agent_key||""),agent=AGENTS[key];
   const objective=String(body.objective||"").trim().slice(0,4000),projectId=body.project_id?String(body.project_id):null;
