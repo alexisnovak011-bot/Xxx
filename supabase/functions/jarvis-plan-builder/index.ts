@@ -39,6 +39,10 @@ Deno.serve(async (req: Request) => {
     if (!auth.ok) return json({ error: "Сессия недействительна. Войди снова." },401);
     const user = await auth.json();
     const body = await req.json();
+    const idempotencyKey = String(body.idempotency_key || "").trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+      return json({ error: "Некорректный ключ запроса. Повтори отправку." },400);
+    }
     const projectId = String(body.project_id || "");
     const planType = String(body.plan_type || "30_day");
     const objective = String(body.objective || "").trim().slice(0,3000);
@@ -58,6 +62,20 @@ Deno.serve(async (req: Request) => {
     if (body.workspace_id && String(body.workspace_id) !== String(project.workspace_id || "")) return json({ error: "Выбранный проект не относится к активному рабочему пространству." },403);
     const workspaceId = String(project.workspace_id || "");
     if (!workspaceId) throw new Error("У проекта не задано бизнес-пространство.");
+
+    // Return a previously committed draft before spending on another model call.
+    const existingQuery = new URLSearchParams({
+      select:"id,name,plan_type,status,objective,start_date,end_date,project_id,created_at,draft_tasks,idempotency_key",
+      user_id:"eq."+user.id,workspace_id:"eq."+workspaceId,project_id:"eq."+projectId,
+      idempotency_key:"eq."+idempotencyKey,limit:"1"
+    });
+    const existingPlans = await rest("business_plans?"+existingQuery.toString(),token);
+    if (Array.isArray(existingPlans) && existingPlans.length) {
+      const existingPlan = existingPlans[0];
+      const existingTasks = Array.isArray(existingPlan.draft_tasks) ? existingPlan.draft_tasks : [];
+      return json({success:true,status:"draft",plan:existingPlan,task_count:existingTasks.length,tasks:existingTasks,was_existing:true});
+    }
+
     let ownerMemories: any[] = [];
     let ownerMemoryLoadWarning = "";
     try {
@@ -202,11 +220,13 @@ Deno.serve(async (req: Request) => {
         description:"Подготовлен черновик плана «" + planName + "» с " + tasks.length + " задачами. Ожидает подтверждения владельца.",
         input_data:{project_id:projectId,plan_type:planType,objective},
         result_data:{task_count:tasks.length,requires_owner_approval:true},status:"completed"
-      }
+      },
+      p_idempotency_key:idempotencyKey
     });
     const plan = saved && typeof saved === "object" && saved.plan ? saved.plan : null;
     if (!plan || !plan.id) throw new Error("Черновик плана и запись журнала не были сохранены атомарно.");
-    return json({ success:true, status:"draft", plan, task_count:tasks.length, tasks });
+    const resultTasks = Array.isArray(plan.draft_tasks) ? plan.draft_tasks : tasks;
+    return json({ success:true, status:"draft", plan, task_count:resultTasks.length, tasks:resultTasks, was_existing:saved.was_existing===true });
 
   } catch (error) {
     console.error("JARVIS_PLAN_BUILDER_ERROR",error);
