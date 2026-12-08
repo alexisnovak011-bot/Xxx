@@ -73,10 +73,10 @@ test("child enqueue takes the advisory lock before the parent row lock", () => {
 });
 
 test("worker context sources are flattened into independent tuples", () => {
-  const start = source.indexOf("const specs=");
-  const end = source.indexOf("const context:any", start);
+  const start = worker.indexOf("const specs=");
+  const end = worker.indexOf("const context:any", start);
   assert.ok(start >= 0 && end > start);
-  const expression = source.slice(start + "const specs=".length, end).trim().replace(/;$/, "");
+  const expression = worker.slice(start + "const specs=".length, end).trim().replace(/;$/, "");
   const specs = new Function(`return ${expression}`)();
   assert.ok(specs.length >= 14);
   assert.ok(specs.every((spec) => Array.isArray(spec) && spec.length === 3 && spec.every((v) => typeof v === "string")));
@@ -86,8 +86,8 @@ test("worker context sources are flattened into independent tuples", () => {
 });
 
 test("worker helpers use explicit types and optional REST arguments", () => {
-  assert.match(source, /function json\(x:unknown,status:number=200\)/);
-  assert.match(source, /async function rest\(path:string,token:string,method:string="GET",body\?:unknown,prefer\?:string\)/);
-  assert.match(source, /async function adminRest\(path:string,method:string="GET",body\?:unknown,prefer\?:string\)/);
-  assert.match(source, /const AGENTS:Record<string,\[string,string\]>/);
+  assert.match(worker, /function json\(x:unknown,status:number=200\)/);
+  assert.match(worker, /async function rest\(path:string,token:string,method:string="GET",body\?:unknown,prefer\?:string\)/);
+  assert.match(worker, /async function adminRest\(path:string,method:string="GET",body\?:unknown,prefer\?:string\)/);
+  assert.match(worker, /const AGENTS:Record<string,\[string,string\]>/);
 });
