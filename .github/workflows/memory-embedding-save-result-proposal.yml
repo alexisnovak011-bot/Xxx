@@ -1,4 +1,4 @@
-name: Memory embedding save result proposal
+name: Memory embedding save result proposal v2
 
 on:
   push:
