@@ -1,4 +1,5 @@
 name: Combined proposal regression audit v2
+# Keep isolated follow-up pull requests under the same regression gate.
 
 on:
   push:
