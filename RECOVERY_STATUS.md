@@ -7,7 +7,9 @@ Snapshot date: 2026-12-08
 - Render static site: `https://business-jarvis-dc4l.onrender.com`.
 - Confirmed latest Render deploy: `dep-dcblukt9el5s7392fifg`, status `LIVE`, deployed Git commit `91ce689644ea58e736a712e7adf5423902956963` (frontend synced to live `business-jarvis-web v40`).
 - Render production tracks GitHub `main` only. The recovery branch is not connected to the Render production deploy.
-
+- Render service configuration reports `autoDeploy=yes`, but its repository source is the public Git URL `https://github.com/alexisnovak011-bot/Xxx`, not a connected Git-provider repository. Render's documentation states that public Git repository URL deployments do not support automatic deploys. The latest verified production deploy was therefore triggered through the Render API. Future Git pushes must not be assumed to deploy automatically until the service is reconnected through Render's GitHub integration.
+- To enable native automatic deploys, connect GitHub under Render account Git Deployment Credentials, then link the existing service to the repository through the Git provider in the Render Dashboard. Do not delete/recreate the live service without a reviewed migration plan.
+ 
 ## Preserved source files
 - GitHub `main`: production `index.html`, matching the live Supabase web function v40.
 - This recovery branch: current source for all 18 active Supabase Edge Functions, retrieved directly from the live project:
@@ -50,4 +52,5 @@ Snapshot date: 2026-12-08
 1. Create a secure off-site database backup using Supabase CLI `db dump` with a protected database connection string; keep the dump outside this public repository.
 2. Export Storage objects separately; the database backup does not include object contents.
 3. Securely preserve Auth configuration, provider/OAuth secrets, and a recovery inventory without exposing secret values.
-4. Only after completeness and restore checks, consider promoting recovery sources into the normal development branch.
+4. Connect Render to GitHub through the Git-provider integration if native automatic deploys are required; until then, verify each manually triggered deploy.
+5. Only after completeness and restore checks, consider promoting recovery sources into the normal development branch.
