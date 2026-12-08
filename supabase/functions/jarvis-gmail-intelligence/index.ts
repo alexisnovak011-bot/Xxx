@@ -129,6 +129,16 @@ Deno.serve(async (req: Request) => {
     const byId = new Map(items.map((x: any) => [String(x.gmail_message_id ?? ""), x]));
     let saved = 0;
     await sql.begin(async (tx: any) => {
+      const currentMembership = await tx.unsafe(
+        "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid limit 1 for share",
+        [userId, workspaceId],
+      );
+      if (!currentMembership.length) throw new Error("workspace_access_revoked");
+      const currentIntegration = await tx.unsafe(
+        "select 1 from private.gmail_integrations where id=$1::uuid and user_id=$2::uuid and workspace_id=$3::uuid and provider='google' and status='connected' limit 1 for share",
+        [String(integration.id), userId, workspaceId],
+      );
+      if (!currentIntegration.length) throw new Error("gmail_integration_unavailable");
       for (const m of rows) {
         const a: any = byId.get(String(m.gmail_message_id));
         if (!a) continue;
@@ -158,6 +168,8 @@ Deno.serve(async (req: Request) => {
     console.error("gmail-intelligence-error", message);
     if (message === "database_configuration_missing") return json({ error: message }, 503);
     if (message === "yandex_ai_not_configured") return json({ error: message }, 503);
+    if (message === "workspace_access_revoked") return json({ error: "workspace_access_denied" }, 403);
+    if (message === "gmail_integration_unavailable") return json({ error: "gmail_not_connected" }, 409);
     return json({ error: "analysis_failed", message: message.slice(0, 500) }, 500);
   }
 });
