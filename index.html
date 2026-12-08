@@ -1741,7 +1741,8 @@ if(sbClient?.auth?.onAuthStateChange)sbClient.auth.onAuthStateChange((event,sess
 async function calendarRequest(action){
  if(!sbClient)throw new Error("Сначала подключи Supabase и войди в аккаунт Business Jarvis.");
  const {data,error}=await sbClient.auth.getSession();if(error||!data?.session?.access_token)throw new Error("Сначала войди в аккаунт Business Jarvis.");
- const cfg=sbConfig();const response=await fetch("https://lyjmpimrdxcowqzflpbt.supabase.co/functions/v1/jarvis-calendar",{method:"POST",headers:{"Content-Type":"application/json","apikey":cfg.key,"Authorization":"Bearer "+data.session.access_token},body:JSON.stringify({action})});
+ const {workspaceId}=await getWorkspaceContext();if(!workspaceId)throw new Error("Не удалось определить рабочее пространство.");
+ const cfg=sbConfig();const response=await fetch("https://lyjmpimrdxcowqzflpbt.supabase.co/functions/v1/jarvis-calendar",{method:"POST",headers:{"Content-Type":"application/json","apikey":cfg.key,"Authorization":"Bearer "+data.session.access_token},body:JSON.stringify({action,workspace_id:workspaceId})});
  const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||result.error||"Ошибка обращения к календарю.");return result;
 }
 function renderCalendarEvents(events){
