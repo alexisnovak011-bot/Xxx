@@ -61,6 +61,7 @@ jobs:
           tests/todoist-token-refresh-lock.test.mjs
           tests/todoist-token-refresh-postgres.test.mjs
           tests/user-action-membership-locks.test.mjs
+          tests/web-research-membership-locks.test.mjs
           tests/workspace-invitations-membership-locks.test.mjs
       - uses: denoland/setup-deno@v2
         with:
@@ -83,4 +84,5 @@ jobs:
           supabase/functions/jarvis-plan-builder/index.ts
           supabase/functions/jarvis-todoist/index.ts
           supabase/functions/jarvis-workflow-coordinator/index.ts
+          supabase/functions/jarvis-web-research/index.ts
           supabase/functions/jarvis-workspace-invitations/index.ts
