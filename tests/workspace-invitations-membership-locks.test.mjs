@@ -49,3 +49,9 @@ test("accept path retains invitation row lock and unique membership constraint i
   assert.match(block, /from private\.business_workspace_invitations where token_hash=\$1 for update/);
   assert.match(source, /on conflict|business_workspace_members/);
 });
+
+test("read-only list remains a non-mutating path", () => {
+  const block = source.slice(source.indexOf('if (action === "list")'), source.indexOf('if (action === "create")'));
+  assert.match(block, /select m\.user_id/);
+  assert.doesNotMatch(block, /insert into|update |delete from/i);
+});
