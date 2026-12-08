@@ -1,4 +1,4 @@
-name: Brain memory deletion regex proposal checks
+name: Brain memory deletion regex proposal checks v2
 # Source-only CI: does not connect to Supabase or modify user memory.
 
 on:
