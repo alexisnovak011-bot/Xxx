@@ -36,3 +36,8 @@ test("embedding search path is unchanged", () => {
   assert.match(source, /if \(action === "search"\)/);
   assert.match(source, /search_memory_chunks_semantic/);
 });
+
+test("user bearer parsing accepts whitespace after Bearer and rejects the malformed literal-backslash pattern", () => {
+  assert.match(source, /authorization\\.replace\\(\\/\\^Bearer\\\\s\\+\\/i,/);
+  assert.doesNotMatch(source, /Bearer\\\\\\\\s/);
+});
