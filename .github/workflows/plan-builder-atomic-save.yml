@@ -23,3 +23,8 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/plan-builder-atomic-save.test.mjs
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/jarvis-plan-builder/index.ts
