@@ -30,7 +30,7 @@ The workflow `.github/workflows/combined-regression-audit.yml` runs:
 2. PostgreSQL 17 integration tests for plan-draft atomicity/idempotency, membership-lock migrations, provider-usage RLS, and concurrent Google/Todoist token refresh
 3. Deno typechecking for all 18 changed Edge Functions
 
-GitHub Actions run `48143978649` passed: **116 tests passed, 0 failed**, all isolated PostgreSQL integration tests passed, and Deno typechecking passed for all 18 Edge Functions. Earlier runs exposed test-fixture errors and a ZIP response typing error; those were corrected before this successful run. The candidate also corrected the helper types, a shadowed `URL` constructor, the worker's nested context-spec array, memory scope narrowing, nullable plan-cost validation, and the cached Gmail-token path that bypassed the membership lock, and the web-research time-of-check/time-of-use gap.
+GitHub Actions run `48145298908` passed: **116 tests passed, 0 failed**, all isolated PostgreSQL integration tests passed, and Deno typechecking passed for all 18 Edge Functions. Earlier runs exposed test-fixture errors and a ZIP response typing error; those were corrected before this successful run. The candidate also corrected the helper types, a shadowed `URL` constructor, the worker's nested context-spec array, memory scope narrowing, nullable plan-cost validation, and the cached Gmail-token path that bypassed the membership lock, and the web-research time-of-check/time-of-use gap.
 
 This validates that the selected source changes and tests coexist in one branch. It does not prove that the SQL migrations compile against the live Supabase schema or that real OAuth/API workflows succeed.
 
