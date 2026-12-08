@@ -16,27 +16,30 @@ The branch combines the source changes from the existing proposal branches, usin
 - Plan Builder atomic save candidate
 - Todoist token refresh locking
 - User-action and workspace-invitation membership-lock migrations
+- Provider-usage ledger RLS hardening (private schema; no client policies)
+- Static Render/app/web/download ZIP asset parity and package metadata fixes
 
-Three SQL migrations are included for review only. They have not been applied.
+Four SQL migrations are included for review only. They have not been applied.
 
 ## Combined validation
 
 The workflow `.github/workflows/combined-regression-audit.yml` runs:
 
-1. All 19 Node regression test files, including PostgreSQL-backed plan-draft atomicity/idempotency checks
-2. PostgreSQL 16 simulations for concurrent Todoist and Google token refresh locking
-3. Deno typechecking for all 16 changed Edge Functions
+1. All 20 Node regression test files
+2. PostgreSQL 16 integration tests for plan-draft atomicity/idempotency, membership-lock migrations, provider-usage RLS, and concurrent Google/Todoist token refresh
+3. Deno typechecking for all 17 changed Edge Functions
 
-GitHub Actions run `48131568707` passed: **103 tests passed, 0 failed**, the isolated PostgreSQL simulations passed, and Deno typechecking passed for all 16 Edge Functions. The first combined Deno run exposed 55 type errors in four functions; the candidate branch corrected the helper types, a shadowed `URL` constructor, the worker's nested context-spec array, memory scope narrowing, and nullable plan-cost validation before the successful rerun.
+GitHub Actions run `48143978649` passed: **109 tests passed, 0 failed**, all isolated PostgreSQL integration tests passed, and Deno typechecking passed for all 17 Edge Functions. Earlier runs exposed test-fixture errors and a ZIP response typing error; those were corrected before this successful run. The candidate also corrected the helper types, a shadowed `URL` constructor, the worker's nested context-spec array, memory scope narrowing, nullable plan-cost validation, and the cached Gmail-token path that bypassed the membership lock.
 
 This validates that the selected source changes and tests coexist in one branch. It does not prove that the SQL migrations compile against the live Supabase schema or that real OAuth/API workflows succeed.
 
 ## Known gaps that intentionally remain
 
-- Plan Builder now carries a stable per-request key in session storage, persists it under a workspace/project-scoped unique index, returns an existing draft on retry, and forces status to `draft` in SQL. A PostgreSQL 16 isolated-database test now covers retry deduplication and rollback. It still needs execution against a disposable Supabase clone and authenticated browser testing before any rollout.
+- Plan Builder now carries a stable per-request key in session storage, persists it under a workspace/project-scoped unique index, returns an existing draft on retry, and forces status to `draft` in SQL. A PostgreSQL 16 isolated-database test covers retry deduplication and rollback. It still needs authenticated browser testing and execution against a disposable Supabase clone before any rollout.
 - Calendar's historical Google 502 root cause remains unknown. Sanitized diagnostics help identify it but do not establish the upstream cause.
-- PostgreSQL tests use isolated schemas. The Plan Builder migration now has a PostgreSQL 16 integration test; the agent-worker and user-action membership migrations still need disposable-project schema execution, SQL integration tests, and concurrency validation against the actual Supabase schema.
+- PostgreSQL tests use isolated schemas shaped from the live schema inventory. The agent-worker and user-action migrations now execute in PostgreSQL 16 integration tests, including role checks and `FOR SHARE` row-lock behavior under concurrent `FOR UPDATE NOWAIT` attempts. This is not a full disposable Supabase clone, so actual project policy/extension compatibility still requires a final isolated Supabase validation.
 - No authenticated browser/database end-to-end test has been run for chat persistence.
+- Production `private.provider_usage_monthly` currently has RLS disabled. It has no `anon`/`authenticated` table privileges; the only discovered caller is `private.reserve_provider_credit`, a `SECURITY DEFINER` function owned by `postgres` and executable only by `service_role`. A proposal migration enables RLS without `FORCE` and without client policies; it is tested in PostgreSQL 16 but not applied.
 - No real Gmail, Google Calendar, Todoist, Yandex, Tavily, or other provider API calls were made.
 - No live personal email, calendar event, task, or memory data was read or changed.
 
