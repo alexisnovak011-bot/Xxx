@@ -946,7 +946,10 @@ try {
 const extracted = await extractMemories(userMessage, token, user.id, workspaceId);
 const durableMemories = extracted.filter(
 (item) => item.importance >= 7 && item.content.length >= 15
-);
+).map((item) => ({
+...item,
+scope: item.scope === "owner" ? "owner" as const : "workspace" as const,
+}));
 if (durableMemories.length > 0) {
 const saveResult = await saveMemories(token, user.id, workspaceId, durableMemories);
 memorySaved = saveResult.inserted;
