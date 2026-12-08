@@ -61,10 +61,14 @@ async function accessToken(i:any,userId:string):Promise<string|null>{
   }
   const created=await tx.unsafe("select vault.create_secret($1,$2,$3) as id",[String(data.access_token),"calendar-access-"+crypto.randomUUID(),"Google Calendar access token"]);
   const newId=String(created[0].id);
+  const newRefreshId=data.refresh_token
+   ?String((await tx.unsafe("select vault.create_secret($1,$2,$3) as id",[String(data.refresh_token),"calendar-refresh-"+crypto.randomUUID(),"Google Calendar refresh token"]))[0].id)
+   :null;
   if(currentRow.access_token_secret_id)await tx.unsafe("delete from vault.secrets where id=$1::uuid",[String(currentRow.access_token_secret_id)]);
+  if(newRefreshId&&currentRow.refresh_token_secret_id)await tx.unsafe("delete from vault.secrets where id=$1::uuid",[String(currentRow.refresh_token_secret_id)]);
   await tx.unsafe(
-   "update private.gmail_integrations set access_token_secret_id=$1::uuid,access_token_expires_at=now()+($2::int*interval '1 second'),status='connected',last_error=null,updated_at=now() where id=$3::uuid and user_id=$4::uuid",
-   [newId,Number(data.expires_in??3600),String(currentRow.id),userId]
+   "update private.gmail_integrations set access_token_secret_id=$1::uuid,refresh_token_secret_id=coalesce($2::uuid,refresh_token_secret_id),access_token_expires_at=now()+($3::int*interval '1 second'),status='connected',last_error=null,updated_at=now() where id=$4::uuid and user_id=$5::uuid",
+   [newId,newRefreshId,Number(data.expires_in??3600),String(currentRow.id),userId]
   );
   return String(data.access_token);
  });
