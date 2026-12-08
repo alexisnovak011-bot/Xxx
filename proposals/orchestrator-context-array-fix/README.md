@@ -4,7 +4,7 @@ Status: candidate only; not deployed.
 
 ## Confirmed defect
 
-The live `jarvis-agent-orchestrator v?` source declares the business context `specs` array with an extra opening bracket before the final three table definitions. Consequently, the definitions for:
+The live `jarvis-agent-orchestrator v42` source declares the business context `specs` array with an extra opening bracket before the final three table definitions. Consequently, the definitions for:
 - `product_compliance` / `business_product_compliance`;
 - `tax_scenarios` / `business_tax_scenarios`;
 - `privacy_activities` / `business_privacy_activities`;
@@ -33,4 +33,4 @@ No production function, database row, queue, cron job, secret, or deployment was
 
 ## Additional live schema verification
 
-After preparing the candidate, its 14 table/column definitions were compared read-only against `information_schema.columns` in the active Supabase project. All 14 sources passed; no selected column was missing. A further isolated runtime check confirms 14 tuples, three-string tuple shape, unique context keys, unique table names, and all three corrected mappings (7/7 checks). This validates the candidate's declared context field names against the current schema, but does not execute the orchestrator or prove that authenticated row-level access succeeds. GitHub Actions currently shows no run/status for the test commit; CI remains unconfirmed.
+After preparing the candidate, its 14 table/column definitions were compared read-only against `information_schema.columns` in the active Supabase project. All 14 sources passed; no selected column was missing. A further isolated runtime check confirms 14 tuples, three-string tuple shape, unique context keys, unique table names, and all three corrected mappings (7/7 checks). This validates the candidate's declared context field names against the current schema, but does not execute the orchestrator or prove that authenticated row-level access succeeds. GitHub Actions run `47971475088` completed successfully on the latest branch commit `67b4fec12821f2a217597d70125f40c3d96bd1f0`; the `source-regression` job and Node test step both passed. The live v42 source was compared byte-for-byte with the candidate: the only difference is the two bracket characters that remove the unintended nesting. The current schema also confirms all 14 context tables have `created_at` and `workspace_id`, which the shared loader query requires. This validates the source patch and query assumptions, but does not execute the orchestrator or prove authenticated row-level access.
