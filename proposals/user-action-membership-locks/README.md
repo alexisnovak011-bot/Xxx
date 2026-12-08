@@ -29,3 +29,14 @@ The intent is to serialize these actions against concurrent membership revocatio
 ## Deployment
 
 Do not deploy this branch automatically. If approved later, deploy the migration as a reviewed database change and verify both actions with concurrent membership-revocation tests. Production Supabase and Render remain unchanged.
+
+## Follow-up read-only verification
+
+After preparing the proposal, the live database was inspected again:
+
+- The current private enqueue and approval-review functions are both `SECURITY DEFINER`, use an empty search_path, and explicitly derive identity from `auth.uid()`.
+- The current private functions and their public wrappers grant execution to `authenticated`; the private schema grants `USAGE` to `authenticated` (but not `anon`). This means their authorization checks remain important even though the schema is named private.
+- The six relevant tables (`business_workspace_members`, `business_projects`, `agent_runs`, `action_approvals`, `tasks`, `action_logs`) all have RLS enabled.
+- The proposal preserves the existing authenticated grants by using `CREATE OR REPLACE FUNCTION`; it does not widen grants or expose new RPC entry points.
+
+These are read-only observations, not proof of every RLS policy or client-side call path. The proposal still requires a disposable-database migration test and concurrency tests before production approval.
