@@ -6,6 +6,7 @@ import postgres from "postgres";
 
 const workerMigration = await readFile(new URL("../supabase/migrations/20261208210000_agent_worker_membership_finalize_guard.sql", import.meta.url), "utf8");
 const userActionMigration = await readFile(new URL("../supabase/migrations/20261208230000_user_action_membership_locks.sql", import.meta.url), "utf8");
+const providerRlsMigration = await readFile(new URL("../supabase/migrations/20261209000000_enable_provider_usage_monthly_rls.sql", import.meta.url), "utf8");
 
 test("agent-worker and user-action membership migrations execute and enforce guards on PostgreSQL 16", { skip: !process.env.TEST_DATABASE_URL }, async () => {
   const admin = postgres(process.env.TEST_DATABASE_URL, { max: 1 });
@@ -24,6 +25,29 @@ test("agent-worker and user-action membership migrations execute and enforce gua
       CREATE SCHEMA auth;
       CREATE SCHEMA private;
       CREATE SCHEMA pgmq;
+
+      CREATE TABLE private.provider_usage_monthly (
+        provider text NOT NULL,
+        month_start date NOT NULL,
+        credits_used integer NOT NULL DEFAULT 0,
+        request_count integer NOT NULL DEFAULT 0,
+        hard_limit integer NOT NULL DEFAULT 950,
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY(provider,month_start)
+      );
+      INSERT INTO private.provider_usage_monthly(provider,month_start) VALUES('tavily','2026-12-01');
+      CREATE FUNCTION private.reserve_provider_credit(p_provider text,p_month_start date,p_limit integer)
+      RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
+      AS $body$
+      BEGIN
+        UPDATE private.provider_usage_monthly
+        SET credits_used=credits_used+1,request_count=request_count+1,updated_at=now()
+        WHERE provider=p_provider AND month_start=p_month_start AND credits_used<p_limit;
+        RETURN FOUND;
+      END
+      $body$;
+      REVOKE ALL ON FUNCTION private.reserve_provider_credit(text,date,integer) FROM PUBLIC,anon,authenticated;
+      GRANT EXECUTE ON FUNCTION private.reserve_provider_credit(text,date,integer) TO service_role;
 
       CREATE FUNCTION auth.uid() RETURNS uuid
       LANGUAGE sql STABLE
@@ -147,6 +171,8 @@ test("agent-worker and user-action membership migrations execute and enforce gua
 
     await db.unsafe(workerMigration);
     await db.unsafe(userActionMigration);
+    await db.unsafe(providerRlsMigration);
+    await db.unsafe("GRANT SELECT ON private.provider_usage_monthly TO authenticated,service_role");
 
     authDb = postgres(process.env.TEST_DATABASE_URL, { database: dbName, max: 1 });
     workerDb = postgres(process.env.TEST_DATABASE_URL, { database: dbName, max: 1 });
@@ -157,6 +183,13 @@ test("agent-worker and user-action membership migrations execute and enforce gua
     await db.unsafe("INSERT INTO public.business_workspace_members(user_id,workspace_id,role) VALUES($1::uuid,$2::uuid,'member')",[userId,workspaceId]);
     await db.unsafe("INSERT INTO public.business_projects(id,user_id,workspace_id) VALUES($1::uuid,$2::uuid,$3::uuid)",[projectId,userId,workspaceId]);
     await authDb.unsafe("SELECT set_config('request.jwt.claim.sub',$1,false)",[userId]);
+
+    const hiddenLedger = await authDb.unsafe("SELECT count(*)::int AS count FROM private.provider_usage_monthly");
+    assert.equal(hiddenLedger[0].count,0);
+    const ledgerPolicy = await db.unsafe("SELECT c.relrowsecurity,c.relforcerowsecurity,(SELECT count(*)::int FROM pg_policy p WHERE p.polrelid=c.oid) AS policies FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='private' AND c.relname='provider_usage_monthly'");
+    assert.equal(ledgerPolicy[0].relrowsecurity,true);
+    assert.equal(ledgerPolicy[0].relforcerowsecurity,false);
+    assert.equal(ledgerPolicy[0].policies,0);
 
     const key = "test-idempotency-key-0001";
     const enqueued = await authDb.unsafe(
@@ -306,6 +339,14 @@ test("agent-worker and user-action membership migrations execute and enforce gua
       ),
       /workspace_access_revoked/
     );
+
+    const serviceLedger = await workerDb.unsafe("SELECT count(*)::int AS count FROM private.provider_usage_monthly");
+    assert.equal(serviceLedger[0].count,1);
+    const reserved = await workerDb.unsafe("SELECT private.reserve_provider_credit('tavily','2026-12-01'::date,950) AS result");
+    assert.equal(reserved[0].result,true);
+    const ledgerCount = await db.unsafe("SELECT credits_used,request_count FROM private.provider_usage_monthly WHERE provider='tavily' AND month_start='2026-12-01'::date");
+    assert.equal(ledgerCount[0].credits_used,1);
+    assert.equal(ledgerCount[0].request_count,1);
 
     const grants = await db.unsafe(`
       SELECT
