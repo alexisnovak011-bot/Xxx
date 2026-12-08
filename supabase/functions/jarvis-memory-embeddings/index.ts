@@ -144,7 +144,7 @@ Deno.serve(async (req: Request) => {
       });
     }
     const authorization = req.headers.get("Authorization") ?? "";
-    const token = authorization.replace(/^Bearer\\s+/i, "").trim();
+    const token = authorization.replace(/^Bearer\s+/i, "").trim();
     if (!token || token === authorization) return reply({ error: "Unauthorized" }, 401);
     const user = await verifyUser(token);
 
