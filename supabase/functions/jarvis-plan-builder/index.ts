@@ -188,22 +188,24 @@ Deno.serve(async (req: Request) => {
       };
     });
     if (tasks.some((t: any) => !t.title)) throw new Error("Есть задача без названия.");
-    const created = await rest("business_plans?select=id,name,plan_type,status,objective,start_date,end_date,project_id,created_at",token,"POST",{
-      user_id:user.id, workspace_id:workspaceId, project_id:projectId, name:planName, plan_type:planType, status:"draft",
-      objective:planObjective, start_date:startDate, end_date:endDate,
-      baseline_metrics:generated.baseline_metrics && typeof generated.baseline_metrics === "object" ? generated.baseline_metrics : {},
-      target_metrics:generated.target_metrics && typeof generated.target_metrics === "object" ? generated.target_metrics : {},
-      review_notes:String(generated.review_notes || (Array.isArray(generated.assumptions) ? "Допущения и неизвестное: " + generated.assumptions.join("; ") : "")).slice(0,5000),
-      draft_tasks:tasks
-    },"return=representation");
-    const plan = Array.isArray(created) ? created[0] : null;
-    if (!plan || !plan.id) throw new Error("Черновик плана не был сохранён.");
-    await rest("action_logs",token,"POST",{
-      user_id:user.id, workspace_id:workspaceId, action_type:"business_plan_draft_generated",
-      description:"Подготовлен черновик плана «" + planName + "» с " + tasks.length + " задачами. Ожидает подтверждения владельца.",
-      input_data:{project_id:projectId,plan_type:planType,objective},
-      result_data:{plan_id:plan.id,task_count:tasks.length,requires_owner_approval:true},status:"completed"
+    const saved = await rest("rpc/jarvis_create_business_plan_draft_atomic",token,"POST",{
+      p_plan:{
+        user_id:user.id, workspace_id:workspaceId, project_id:projectId, name:planName, plan_type:planType, status:"draft",
+        objective:planObjective, start_date:startDate, end_date:endDate,
+        baseline_metrics:generated.baseline_metrics && typeof generated.baseline_metrics === "object" ? generated.baseline_metrics : {},
+        target_metrics:generated.target_metrics && typeof generated.target_metrics === "object" ? generated.target_metrics : {},
+        review_notes:String(generated.review_notes || (Array.isArray(generated.assumptions) ? "Допущения и неизвестное: " + generated.assumptions.join("; ") : "")).slice(0,5000),
+        draft_tasks:tasks
+      },
+      p_action_log:{
+        user_id:user.id, workspace_id:workspaceId, action_type:"business_plan_draft_generated",
+        description:"Подготовлен черновик плана «" + planName + "» с " + tasks.length + " задачами. Ожидает подтверждения владельца.",
+        input_data:{project_id:projectId,plan_type:planType,objective},
+        result_data:{task_count:tasks.length,requires_owner_approval:true},status:"completed"
+      }
     });
+    const plan = saved && typeof saved === "object" && saved.plan ? saved.plan : null;
+    if (!plan || !plan.id) throw new Error("Черновик плана и запись журнала не были сохранены атомарно.");
     return json({ success:true, status:"draft", plan, task_count:tasks.length, tasks });
 
   } catch (error) {
