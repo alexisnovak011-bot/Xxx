@@ -14,7 +14,7 @@ test("Todoist refresh acquires the integration row lock before calling the provi
   assert.ok(refresh.indexOf("for update") < refresh.indexOf('fetch("https://api.todoist.com/oauth/access_token"'));
 });
 
-test("refresh re-reads the integration by both id and authenticated user", () => {
+test("refresh re-reads the unique integration for the authenticated user", () => {
   assert.match(refresh, /where user_id=\$1::uuid for update/);
   assert.match(refresh, /currentRow\.status!==\"connected\"/);
 });
