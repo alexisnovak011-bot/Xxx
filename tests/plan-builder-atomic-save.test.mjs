@@ -168,11 +168,22 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
     const membershipPrivileges = await db.unsafe("SELECT has_table_privilege(current_user,'public.business_workspace_members','UPDATE') AS can_update");
     assert.equal(membershipPrivileges[0].can_update,false);
     const invoke = async (p=plan,a=action,k=key) => {
-      const rows = await db.unsafe(
-        "SELECT public.jarvis_create_business_plan_draft_atomic($1::jsonb,$2::jsonb,$3::uuid) AS result",
-        [p,a,k]
-      );
-      return typeof rows[0].result === "string" ? JSON.parse(rows[0].result) : rows[0].result;
+      try {
+        const rows = await db.unsafe(
+          "SELECT public.jarvis_create_business_plan_draft_atomic($1::jsonb,$2::jsonb,$3::uuid) AS result",
+          [p,a,k]
+        );
+        return typeof rows[0].result === "string" ? JSON.parse(rows[0].result) : rows[0].result;
+      } catch (error) {
+        console.error("PLAN_BUILDER_RPC_SQL_ERROR", {
+          message: error.message,
+          position: error.position,
+          detail: error.detail,
+          hint: error.hint,
+          where: error.where,
+        });
+        throw error;
+      }
     };
 
     const first = await invoke();
