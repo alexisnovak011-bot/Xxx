@@ -168,6 +168,7 @@ Authorization: `Bearer ${token}`,
 "Content-Type": "application/json",
 ...options.headers,
 },
+signal: options.signal ?? AbortSignal.timeout(12000),
 },
 );
 
@@ -193,6 +194,7 @@ headers: {
 apikey: SUPABASE_KEY,
 Authorization: `Bearer ${token}`,
 },
+signal: AbortSignal.timeout(10000),
 },
 );
 
@@ -347,6 +349,7 @@ async function loadGmailContext(token: string, workspaceId: string) {
     const response = await fetch(gmailUrl.toString(), {
       method: "GET",
       headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(12000),
     });
     const data = await response.json().catch(() => ({}));
     if (response.status === 409 || data?.error === "gmail_not_connected") return "GMAIL: аккаунт Gmail не подключён.";
