@@ -57,3 +57,10 @@ test("integrated function keeps provider status and safe diagnostic reason witho
   assert.match(source, /provider_reason:reasons\[0\]\?\?null/);
   assert.doesNotMatch(source, /console\.error\([^\n]*googleError\.message/);
 });
+
+test("integrated Calendar authentication and provider calls are time-bounded", async () => {
+  const source = await sourceAt(integratedPath);
+  assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+  assert.match(source, /calendar\/v3\/calendars\/primary\/events[\s\S]*?AbortSignal\.timeout\(20000\)/);
+  assert.match(source, /error\.name==="TimeoutError"[\s\S]*?upstream_timeout/);
+});
