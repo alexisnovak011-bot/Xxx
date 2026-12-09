@@ -29,6 +29,7 @@ async function authenticate(req: Request) {
   if (!auth.startsWith("Bearer ") || !ANON_KEY) return null;
   const r = await fetch(URL + "/auth/v1/user", {
     headers: { apikey: ANON_KEY, Authorization: auth },
+    signal: AbortSignal.timeout(10000),
   });
   if (!r.ok) return null;
   const u = await r.json();
