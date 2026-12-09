@@ -61,7 +61,7 @@ async function authenticatedUser(req: Request) {
   if (!auth.startsWith("Bearer ")) return null;
   const key = publishableKey();
   if (!key) throw new Error("supabase_auth_configuration_missing");
-  const response = await fetch(SUPABASE_URL + "/auth/v1/user", { headers: { apikey: key, Authorization: auth } });
+  const response = await fetch(SUPABASE_URL + "/auth/v1/user", { headers: { apikey: key, Authorization: auth }, signal: AbortSignal.timeout(10000) });
   if (!response.ok) return null;
   const user = await response.json();
   return user?.id ? { id: String(user.id), email: String(user.email ?? "") } : null;
@@ -130,6 +130,7 @@ async function callback(req: Request) {
       code, client_id: cfg.clientId, client_secret: cfg.clientSecret,
       redirect_uri: REDIRECT_URI, grant_type: "authorization_code",
     }),
+    signal: AbortSignal.timeout(15000),
   });
   const tokenData = await tokenResponse.json();
   if (!tokenResponse.ok || !tokenData.access_token) {
@@ -137,7 +138,7 @@ async function callback(req: Request) {
   }
   const userInfoResponse = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
     headers: { Authorization: "Bearer " + tokenData.access_token },
-  });
+    signal: AbortSignal.timeout(10000),
   const userInfo = userInfoResponse.ok ? await userInfoResponse.json() : {};
   const email = String(userInfo.email ?? "");
   if (!email || userInfo.email_verified !== true) {
