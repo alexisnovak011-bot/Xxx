@@ -34,7 +34,7 @@ async function authenticatedUser(req: Request) {
   if (!auth.startsWith("Bearer ")) return null;
   const key = publishableKey();
   if (!key) throw new Error("supabase_auth_configuration_missing");
-  const response = await fetch(SUPABASE_URL + "/auth/v1/user", { headers: { apikey: key, Authorization: auth } });
+  const response = await fetch(SUPABASE_URL + "/auth/v1/user", { headers: { apikey: key, Authorization: auth }, signal: AbortSignal.timeout(10000) });
   if (!response.ok) return null;
   const user = await response.json();
   return user?.id ? { id: String(user.id) } : null;
@@ -183,6 +183,7 @@ async function sync(req: Request, body: any) {
 
   const listResponse = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages?q=newer_than%3A30d&maxResults=25", {
     headers: { Authorization: "Bearer " + accessToken },
+    signal: AbortSignal.timeout(15000),
   });
   if (listResponse.status === 401) {
     await sql.unsafe("update private.gmail_integrations set status='needs_reauth', last_error='gmail_api_unauthorized', updated_at=now() where id=$1::uuid and access_token_secret_id=$2::uuid", [String(integration.id),String(integration.access_token_secret_id)]);
@@ -194,6 +195,7 @@ async function sync(req: Request, body: any) {
   const messages = await Promise.all(ids.map(async (id: string) => {
     const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/" + encodeURIComponent(id) + "?format=full", {
       headers: { Authorization: "Bearer " + accessToken },
+      signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) return null;
     const message = await response.json();
@@ -251,6 +253,7 @@ Deno.serve(async (req: Request) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : "internal_error";
     if (message === "database_configuration_missing") return json({ error: message }, 503);
+    if (error instanceof DOMException && error.name === "TimeoutError") return json({ error: "upstream_timeout", message: "Google не ответил вовремя. Повтори синхронизацию позже." }, 504);
     return json({ error: "internal_error" }, 500);
   }
 });
