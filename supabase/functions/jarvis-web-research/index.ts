@@ -236,7 +236,7 @@ Deno.serve(async (req: Request) => {
     if (errorText(e) === "workspace_access_revoked") {
       if (runId) {
         try {
-          await adminRest(`business_research_runs?id=eq.${encodeURIComponent(runId)}&workspace_id=eq.${encodeURIComponent(workspaceId)}&requested_by=eq.${encodeURIComponent(user?.id ?? "")}`, "PATCH", {
+          await adminRest(`business_research_runs?id=eq.${encodeURIComponent(runId)}`, "PATCH", {
             status: "failed",
             error_message: "Доступ к бизнес-пространству был отозван до сохранения результатов.",
             completed_at: new Date().toISOString(),
