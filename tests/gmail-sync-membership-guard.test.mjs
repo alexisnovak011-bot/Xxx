@@ -45,7 +45,7 @@ test("cached access tokens cannot bypass the locked workspace-membership check",
 
 test("viewer cannot trigger Gmail sync or token refresh", () => {
   const roleGuard = /role in \('owner','admin','member'\)/g;
-  assert.equal([...source.matchAll(roleGuard)].length, 3);
+  assert.equal([...source.matchAll(roleGuard)].length, 4);
   assert.doesNotMatch(source, /business_workspace_members where user_id=\$1::uuid and workspace_id=\$2::uuid for share/);
 });
 
@@ -53,4 +53,16 @@ test("Gmail sync provider and authentication requests have bounded timeouts", ()
   assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
   assert.equal((source.match(/AbortSignal\.timeout\(15000\)/g) ?? []).length, 3);
   assert.match(source, /error\.name === "TimeoutError"[\s\S]*?upstream_timeout/);
+});
+
+test("Gmail 401 reauthorization mutation rechecks write membership and scopes the integration update", () => {
+  const start = sync.indexOf("if (listResponse.status === 401)");
+  const end = sync.indexOf("return json({ error: \"gmail_reauthorization_required\" }, 409);", start);
+  const block = sync.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(block.indexOf("business_workspace_members") >= 0);
+  assert.ok(block.indexOf("for share") < block.indexOf("update private.gmail_integrations"));
+  assert.match(block, /workspace_access_revoked/);
+  assert.match(block, /id=\$1::uuid and user_id=\$2::uuid and workspace_id=\$3::uuid and provider='google'/);
+  assert.match(block, /access_token_secret_id=\$4::uuid/);
 });
