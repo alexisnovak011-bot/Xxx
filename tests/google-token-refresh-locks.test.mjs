@@ -61,7 +61,15 @@ test("Gmail persistence still checks membership before writing message rows", ()
 });
 
 test("Gmail 401 cannot mark a newer rotated token as revoked", () => {
-  assert.match(gmailSync, /gmail_api_unauthorized[\s\S]*?and access_token_secret_id=\$2::uuid/);
+  const start = gmailSync.indexOf("if (listResponse.status === 401)");
+  const end = gmailSync.indexOf("return json({ error: \"gmail_reauthorization_required\" }, 409);", start);
+  const block = gmailSync.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(block, /gmail_api_unauthorized/);
+  assert.match(block, /access_token_secret_id=\$4::uuid/);
+  assert.match(block, /String\(integration\.access_token_secret_id\)/);
+  assert.match(block, /workspace_access_revoked/);
+  assert.ok(block.indexOf("for share") < block.indexOf("update private.gmail_integrations"));
 });
 
 test("Calendar provider error response and log continue to use sanitized diagnostics", () => {
