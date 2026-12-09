@@ -81,7 +81,7 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
       CREATE SCHEMA private;
       CREATE FUNCTION auth.uid() RETURNS uuid
       LANGUAGE sql STABLE
-      AS $ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
+      AS $auth$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $auth$;
 
       CREATE TABLE public.business_workspace_members (
         workspace_id uuid NOT NULL,
