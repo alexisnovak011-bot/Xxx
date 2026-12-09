@@ -32,3 +32,15 @@ test("workspace and project IDs are validated as UUIDs before SQL casts", () => 
   assert.match(source, /const uuidPattern = \/\^\[0-9a-f\]\{8\}/);
   assert.match(source, /if \(projectId && !uuidPattern\.test\(projectId\)\)/);
 });
+
+test("evidence writes use only database-allowed evidence and entity types", () => {
+  assert.match(source, /evidence_type: researchType/);
+  assert.match(source, /entity_type: \["market", "supplier", "product", "competitor"\]\.includes\(researchType\) \? researchType : "other"/);
+  assert.doesNotMatch(source, /evidence_type: "web_search_result"/);
+});
+
+test("evidence excerpts respect the live 1200-character database limit", () => {
+  assert.match(source, /const excerpt = String\(item\.content \?\? ""\)\.trim\(\)\.slice\(0, 1200\)/);
+  assert.match(source, /excerpt,/);
+  assert.doesNotMatch(source, /slice\(0, 4000\)/);
+});
