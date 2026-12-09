@@ -173,8 +173,8 @@ Deno.serve(async (req: Request) => {
       if (!/^https?:\/\//i.test(sourceUrl)) return [];
       let publisher = null;
       try { publisher = new URL(sourceUrl).hostname.replace(/^www\./, ""); } catch { /* ignore malformed host */ }
-      const claim = String(item.content ?? "").trim().slice(0, 4000);
-      if (!claim) return [];
+      const excerpt = String(item.content ?? "").trim().slice(0, 1200);
+      if (!excerpt) return [];
       const publishedAt = item.published_date && !Number.isNaN(Date.parse(item.published_date))
         ? new Date(item.published_date).toISOString()
         : null;
@@ -183,15 +183,15 @@ Deno.serve(async (req: Request) => {
         project_id: projectId,
         run_id: runId,
         created_by: user.id,
-        evidence_type: "web_search_result",
-        entity_type: researchType,
+        evidence_type: researchType,
+        entity_type: ["market", "supplier", "product", "competitor"].includes(researchType) ? researchType : "other",
         source_url: sourceUrl.slice(0, 2000),
         source_title: String(item.title ?? "").slice(0, 500) || null,
         source_publisher: publisher,
         published_at: publishedAt,
         retrieved_at: retrievedAt,
         claim: String(item.title ?? "Результат поиска").slice(0, 500),
-        excerpt: claim,
+        excerpt,
         verification_status: "unverified",
         metadata: { provider: "tavily", target_market: "RU", country_bias: "russia", market_scope: "Russian platforms and counterparties only", score: typeof item.score === "number" ? item.score : null },
       }];
