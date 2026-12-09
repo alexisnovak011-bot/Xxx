@@ -56,6 +56,7 @@ async function reserveCredit() {
       p_limit: MONTHLY_LOCAL_LIMIT,
     }),
     signal: AbortSignal.timeout(10000),
+  });
   const raw = await response.text();
   if (!response.ok) throw new Error(`Quota reservation failed (${response.status}): ${raw.slice(0, 300)}`);
   return raw.trim() === "true" || raw.trim() === '"true"';
