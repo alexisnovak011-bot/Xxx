@@ -266,6 +266,31 @@ test("agent-worker and user-action membership migrations execute and enforce gua
     const stillPending = await db.unsafe("SELECT status FROM public.action_approvals WHERE id=$1::uuid",[revokedApprovalId]);
     assert.equal(stillPending[0].status,"pending");
 
+    // A caller without membership must fail before attempting to lock the approval row.
+    // Hold that row from another connection; the unauthorized call must still fail immediately
+    // with an authorization error rather than waiting on the approval row lock.
+    let releaseApprovalRow, approvalRowLockReady;
+    const approvalRowReady = new Promise(resolve => { approvalRowLockReady = resolve; });
+    const waitForApprovalRelease = new Promise(resolve => { releaseApprovalRow = resolve; });
+    const holdApprovalRow = db.begin(async tx => {
+      await tx.unsafe("SELECT id FROM public.action_approvals WHERE id=$1::uuid FOR UPDATE",[revokedApprovalId]);
+      approvalRowLockReady();
+      await waitForApprovalRelease;
+    });
+    await approvalRowReady;
+    try {
+      await assert.rejects(
+        () => authDb.begin(async tx => {
+          await tx.unsafe("SET LOCAL lock_timeout='500ms'");
+          await tx.unsafe("SELECT private.review_task_approval_internal($1::uuid,'approved')",[revokedApprovalId]);
+        }),
+        /Only workspace owners or admins/
+      );
+    } finally {
+      releaseApprovalRow();
+      await holdApprovalRow;
+    }
+
     await db.unsafe("INSERT INTO public.business_workspace_members(user_id,workspace_id,role) VALUES($1::uuid,$2::uuid,'member')",[userId,workspaceId]);
     const providerRunId = randomUUID();
     await db.unsafe("INSERT INTO public.agent_runs(id,user_id,workspace_id,agent_key,objective,status) VALUES($1::uuid,$2::uuid,$3::uuid,'director','Test provider gate','running')",[providerRunId,userId,workspaceId]);
