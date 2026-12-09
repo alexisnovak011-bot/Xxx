@@ -102,6 +102,7 @@ SET search_path TO ''
 AS $function$
 DECLARE
   v_actor uuid := auth.uid();
+  v_workspace_id uuid;
   v_approval public.action_approvals%rowtype;
   v_task_id uuid;
   v_task_count integer;
@@ -114,25 +115,37 @@ BEGIN
     RAISE EXCEPTION 'Decision must be approved or rejected' USING ERRCODE='22023';
   END IF;
 
-  SELECT * INTO v_approval
+  -- Read only the workspace identifier first; do not lock an approval row
+  -- until the caller's authority for that workspace has been established.
+  SELECT workspace_id INTO v_workspace_id
   FROM public.action_approvals
-  WHERE id=p_approval_id
-  FOR UPDATE;
+  WHERE id=p_approval_id;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Approval not found or inaccessible' USING ERRCODE='P0002';
   END IF;
 
-  -- Lock the qualifying owner/admin membership through the approval update.
+  -- Membership-first lock order prevents unauthorized callers from holding
+  -- approval row locks and serializes review with concurrent access revocation.
   PERFORM 1
   FROM public.business_workspace_members m
-  WHERE m.workspace_id = v_approval.workspace_id
+  WHERE m.workspace_id = v_workspace_id
     AND m.user_id = v_actor
     AND m.role IN ('owner','admin')
   FOR SHARE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Only workspace owners or admins may review approvals' USING ERRCODE='42501';
+  END IF;
+
+  SELECT * INTO v_approval
+  FROM public.action_approvals
+  WHERE id=p_approval_id
+    AND workspace_id=v_workspace_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Approval not found or inaccessible' USING ERRCODE='P0002';
   END IF;
 
   IF v_approval.status<>'pending' THEN
