@@ -138,11 +138,24 @@ Deno.serve(async (req: Request) => {
         [String(integration.id), userId, workspaceId],
       );
       if (!currentIntegration.length) throw new Error("gmail_integration_unavailable");
+      // Serialize analyzers for this integration without blocking unrelated Gmail operations.
+      // Re-read pending messages only after obtaining the transaction-scoped lock.
+      await tx.unsafe(
+        "select pg_advisory_xact_lock(hashtextextended($1, 0))",
+        ["gmail-intelligence:" + String(integration.id)],
+      );
+      const batchRows = await tx.unsafe(
+        "select m.gmail_message_id,m.internal_date,m.from_address,m.to_addresses,m.subject,m.snippet,m.body_text " +
+        "from private.gmail_messages m left join private.gmail_message_analysis a on a.integration_id=m.integration_id and a.gmail_message_id=m.gmail_message_id " +
+        "where m.integration_id=$1::uuid and a.id is null order by m.internal_date desc nulls last limit 3 for update of m skip locked",
+        [String(integration.id)],
+      );
+      if (!batchRows.length) return;
       // Keep the membership lock for the entire provider call and persistence.
       // A concurrent revoke waits; a revoke completed before this point blocks data disclosure.
-      const items = await analyzeBatch(rows);
+      const items = await analyzeBatch(batchRows);
       const byId = new Map(items.map((x: any) => [String(x.gmail_message_id ?? ""), x]));
-      for (const m of rows) {
+      for (const m of batchRows) {
         const a: any = byId.get(String(m.gmail_message_id));
         if (!a) continue;
         const allowedCategories = ["customer","supplier","order","invoice","payment","contract","marketing","support","internal","personal","other"];
