@@ -57,7 +57,7 @@ async function adminRest(path:string,method:string="GET",body?:unknown,prefer?:s
  const h=new Headers({apikey:ADMIN_KEY,"Content-Type":"application/json"});
  if(!ADMIN_KEY.startsWith("sb_secret_"))h.set("Authorization","Bearer "+ADMIN_KEY);
  if(prefer)h.set("Prefer",prefer);
- const r=await fetch(SUPABASE_URL+"/rest/v1/"+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});
+ const r=await fetch(SUPABASE_URL+"/rest/v1/"+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
  const t=await r.text();if(!r.ok)throw new Error("Supabase admin "+r.status+": "+t.slice(0,700));return t?JSON.parse(t):null;
 }
 Deno.serve(async(req)=>{
