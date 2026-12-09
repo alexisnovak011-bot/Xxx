@@ -8,12 +8,19 @@ const migration = readFileSync("supabase/migrations/20261208235000_plan_builder_
 const source = readFileSync("supabase/functions/jarvis-plan-builder/index.ts", "utf8");
 const ui = readFileSync("index.html", "utf8");
 
-test("RPC uses SECURITY INVOKER, fixed empty search_path, and an authenticated-only grant", () => {
-  assert.match(migration, /security invoker/i);
-  assert.doesNotMatch(migration, /security definer/i);
-  assert.match(migration, /set search_path = ''/i);
-  assert.match(migration, /revoke all on function[\s\S]*?from public, anon/i);
-  assert.match(migration, /grant execute on function[\s\S]*?to authenticated/i);
+test("main RPC remains SECURITY INVOKER with a fixed empty search_path and authenticated-only grant", () => {
+  const rpc = migration.slice(migration.indexOf("CREATE OR REPLACE FUNCTION public.jarvis_create_business_plan_draft_atomic"));
+  assert.match(rpc, /security invoker/i);
+  assert.match(rpc, /set search_path = ''/i);
+  assert.match(rpc, /revoke all on function public\.jarvis_create_business_plan_draft_atomic[\s\S]*?from public, anon/i);
+  assert.match(rpc, /grant execute on function public\.jarvis_create_business_plan_draft_atomic[\s\S]*?to authenticated/i);
+});
+
+test("membership lock helper is narrowly scoped and does not grant client UPDATE", () => {
+  assert.match(migration, /CREATE OR REPLACE FUNCTION private\.jarvis_lock_workspace_write_membership[\s\S]*?SECURITY DEFINER[\s\S]*?auth\.uid\(\)[\s\S]*?role IN \('owner','admin','member'\)[\s\S]*?FOR SHARE/i);
+  assert.match(migration, /REVOKE ALL ON FUNCTION private\.jarvis_lock_workspace_write_membership\(uuid\) FROM PUBLIC, anon/i);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION private\.jarvis_lock_workspace_write_membership\(uuid\) TO authenticated/i);
+  assert.match(migration, /IF NOT private\.jarvis_lock_workspace_write_membership\(v_workspace_id\)/i);
 });
 
 test("idempotency key is stored under a workspace/project-scoped unique index", () => {
