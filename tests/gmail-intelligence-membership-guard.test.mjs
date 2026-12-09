@@ -42,3 +42,11 @@ test("AI analysis runs exactly once while the membership lock is held", () => {
   assert.ok(analysis < insert);
   assert.equal(source.split("await analyzeBatch(rows)").length - 1, 1);
 });
+
+test("Gmail intelligence requires a write-capable workspace role before reading or writing", () => {
+  const roleGuard = /role in \('owner','admin','member'\)/g;
+  assert.equal([...source.matchAll(roleGuard)].length, 2);
+  assert.match(source, /select 1 from public\.business_workspace_members where user_id=\$1::uuid and workspace_id=\$2::uuid and role in \('owner','admin','member'\) limit 1/);
+  assert.match(transaction, /select 1 from public\.business_workspace_members where user_id=\$1::uuid and workspace_id=\$2::uuid and role in \('owner','admin','member'\) limit 1 for share/);
+  assert.doesNotMatch(source, /business_workspace_members where user_id=\$1::uuid and workspace_id=\$2::uuid limit 1/);
+});
