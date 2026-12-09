@@ -29,6 +29,7 @@ async function adminRest(path: string, method = "GET", body?: unknown, prefer?: 
   if (prefer) headers.Prefer = prefer;
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(10000),
   });
   const raw = await response.text();
   if (!response.ok) throw new Error(`Database request failed (${response.status}): ${raw.slice(0, 500)}`);
@@ -54,7 +55,7 @@ async function reserveCredit() {
       p_month_start: new Date().toISOString().slice(0, 7) + "-01",
       p_limit: MONTHLY_LOCAL_LIMIT,
     }),
-  });
+    signal: AbortSignal.timeout(10000),
   const raw = await response.text();
   if (!response.ok) throw new Error(`Quota reservation failed (${response.status}): ${raw.slice(0, 300)}`);
   return raw.trim() === "true" || raw.trim() === '"true"';
@@ -73,6 +74,7 @@ Deno.serve(async (req: Request) => {
   try {
     const userResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
       headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10000),
     });
     if (!userResponse.ok) return json({ error: "Сессия недействительна или истекла." }, 401);
     const user = await userResponse.json();
@@ -161,6 +163,7 @@ Deno.serve(async (req: Request) => {
         include_raw_content: false,
         include_published_date: true,
       }),
+      signal: AbortSignal.timeout(20000),
     });
     const searchText = await searchResponse.text();
     if (!searchResponse.ok) throw new Error(`Tavily returned ${searchResponse.status}: ${searchText.slice(0, 500)}`);
@@ -258,6 +261,7 @@ Deno.serve(async (req: Request) => {
       }
     }
     console.error("JARVIS_WEB_RESEARCH_ERROR", errorText(e));
+    if (e instanceof DOMException && e.name === "TimeoutError") return json({ error: "upstream_timeout", message: "Внешний сервис не ответил вовремя. Повтори исследование позже." }, 504);
     return json({ error: "Не удалось выполнить исследование.", details: errorText(e).slice(0, 600) }, 500);
   }
 });
