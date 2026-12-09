@@ -139,6 +139,7 @@ async function callback(req: Request) {
   const userInfoResponse = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
     headers: { Authorization: "Bearer " + tokenData.access_token },
     signal: AbortSignal.timeout(10000),
+  });
   const userInfo = userInfoResponse.ok ? await userInfoResponse.json() : {};
   const email = String(userInfo.email ?? "");
   if (!email || userInfo.email_verified !== true) {
