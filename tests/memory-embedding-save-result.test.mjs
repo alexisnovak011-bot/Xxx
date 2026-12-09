@@ -41,3 +41,9 @@ test("user bearer parsing accepts whitespace after Bearer and rejects the malfor
   assert.ok(source.includes(String.raw`authorization.replace(/^Bearer\s+/i, "")`));
   assert.ok(!source.includes(String.raw`authorization.replace(/^Bearer\\s+/i, "")`));
 });
+
+test("memory RPC, authentication and embedding provider requests are time-bounded", () => {
+  assert.match(source, /rest\/v1\/rpc\/\$\{path\}[\s\S]*?AbortSignal\.timeout\(20000\)/);
+  assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+  assert.match(source, /EMBEDDING_ENDPOINT[\s\S]*?AbortSignal\.timeout\(30000\)/);
+});
