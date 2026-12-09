@@ -54,5 +54,5 @@ test("empty provider titles fall back to a non-empty database-valid claim", () =
 test("web research bounds authentication, database REST and provider requests", () => {
   assert.equal((source.match(/AbortSignal\.timeout\(10000\)/g) ?? []).length, 3);
   assert.match(source, /api\.tavily\.com\/search[\s\S]*?AbortSignal\.timeout\(20000\)/);
-  assert.match(source, /errorText\(e\)[\s\S]*?error\.name === "TimeoutError"[\s\S]*?upstream_timeout/);
+  assert.match(source, /errorText\(e\)[\s\S]*?e.name === "TimeoutError"[\s\S]*?upstream_timeout/);
 });
