@@ -186,18 +186,36 @@ async function status(req: Request, body: any) {
   if (!user) return json({ error: "unauthorized" }, 401);
   const workspaceId = String(body?.workspace_id ?? "");
   if (!workspaceId) return json({ error: "workspace_id_required" }, 400);
-  const rows = await database().unsafe(
-    "select account_email, status, granted_scopes, last_sync_at, last_error, created_at from private.gmail_integrations where user_id = $1::uuid and provider = 'google' and workspace_id=$2::uuid limit 1",
-    [user.id, workspaceId],
-  );
-  return json({ connected: rows.length > 0 && rows[0].status === "connected", integration: rows[0] ?? null });
+  const result = await database().begin(async (tx: any) => {
+    // Read access is available to every current workspace member, including viewers.
+    // Keep membership stable while reading the private integration status.
+    const membership = await tx.unsafe(
+      "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid and role in ('owner','admin','member','viewer') for share",
+      [user.id, workspaceId],
+    );
+    if (!membership.length) return { denied: true, integration: null };
+    const rows = await tx.unsafe(
+      "select account_email, status, granted_scopes, last_sync_at, last_error, created_at from private.gmail_integrations where user_id = $1::uuid and provider = 'google' and workspace_id=$2::uuid limit 1",
+      [user.id, workspaceId],
+    );
+    return { denied: false, integration: rows[0] ?? null };
+  });
+  if (result.denied) return json({ error: "workspace_access_denied" }, 403);
+  const integration = result.integration;
+  return json({ connected: !!integration && integration.status === "connected", integration });
 }
 async function disconnect(req: Request, body: any) {
   const user = await authenticatedUser(req);
   if (!user) return json({ error: "unauthorized" }, 401);
   const workspaceId = String(body?.workspace_id ?? "");
   if (!workspaceId) return json({ error: "workspace_id_required" }, 400);
-  await database().begin(async (tx: any) => {
+  const allowed = await database().begin(async (tx: any) => {
+    // Use the shared global lock order: workspace membership before integration.
+    const membership = await tx.unsafe(
+      "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid and role in ('owner','admin','member') for share",
+      [user.id, workspaceId],
+    );
+    if (!membership.length) return false;
     const rows = await tx.unsafe(
       "select refresh_token_secret_id, access_token_secret_id from private.gmail_integrations where user_id = $1::uuid and provider = 'google' and workspace_id=$2::uuid for update",
       [user.id, workspaceId],
@@ -207,7 +225,9 @@ async function disconnect(req: Request, body: any) {
       await removeVaultSecret(tx, row.access_token_secret_id ? String(row.access_token_secret_id) : null);
     }
     await tx.unsafe("delete from private.gmail_integrations where user_id = $1::uuid and provider = 'google' and workspace_id=$2::uuid", [user.id, workspaceId]);
+    return true;
   });
+  if (!allowed) return json({ error: "workspace_access_denied" }, 403);
   return json({ disconnected: true });
 }
 Deno.serve(async (req: Request) => {
