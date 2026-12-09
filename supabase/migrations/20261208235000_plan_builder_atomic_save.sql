@@ -76,17 +76,20 @@ BEGIN
     RAISE EXCEPTION 'payload_identity_mismatch' USING ERRCODE='42501';
   END IF;
 
+  IF v_workspace_id IS NULL OR v_project_id IS NULL THEN
+    RAISE EXCEPTION 'project_workspace_mismatch' USING ERRCODE='42501';
+  END IF;
+
   IF NOT private.jarvis_lock_workspace_write_membership(v_workspace_id) THEN
     RAISE EXCEPTION 'workspace_access_denied' USING ERRCODE='42501';
   END IF;
 
-  IF v_workspace_id IS NULL OR v_project_id IS NULL
-     OR NOT EXISTS (
-       SELECT 1
-       FROM public.business_projects p
-       WHERE p.id = v_project_id
-         AND p.workspace_id = v_workspace_id
-     ) THEN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.business_projects p
+    WHERE p.id = v_project_id
+      AND p.workspace_id = v_workspace_id
+  ) THEN
     RAISE EXCEPTION 'project_workspace_mismatch' USING ERRCODE='42501';
   END IF;
 
