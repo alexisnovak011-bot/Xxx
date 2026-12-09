@@ -11,3 +11,7 @@ test("review rechecks owner/admin inside transaction before candidate lock",()=>
 test("revoked membership and demoted role return 403",()=>{assert.ok(source.includes('m==="workspace_access_revoked"||m==="owner_or_admin_required"'));assert.ok(source.includes('json({error:"workspace_access_denied"},403)'));});
 test("external task actions still require separate approval",()=>{assert.match(source,/approvalRequired=externalAction/);assert.match(source,/action_approvals/);assert.match(source,/awaiting_approval/);});
 test("explicit confirmation and approved-candidate requirement remain",()=>{assert.match(source,/body\.confirm!==true/);assert.match(source,/candidate_must_be_approved_first/);});
+
+test("Gmail candidate authentication request has a bounded timeout", () => {
+  assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+});
