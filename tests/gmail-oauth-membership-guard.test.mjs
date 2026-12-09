@@ -55,3 +55,9 @@ test("Gmail OAuth disconnect follows membership-before-integration lock order", 
   const integrationLock = disconnect.indexOf("for update");
   assert.ok(membershipLock >= 0 && integrationLock > membershipLock);
 });
+
+test("Google OAuth authentication, code exchange and userinfo calls are time-bounded", () => {
+  assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+  assert.match(source, /oauth2\.googleapis\.com\/token[\s\S]*?AbortSignal\.timeout\(15000\)/);
+  assert.match(source, /oauth2\/v3\/userinfo[\s\S]*?AbortSignal\.timeout\(10000\)/);
+});
