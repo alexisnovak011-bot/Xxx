@@ -175,6 +175,7 @@ Deno.serve(async (req: Request) => {
       try { publisher = new URL(sourceUrl).hostname.replace(/^www\./, ""); } catch { /* ignore malformed host */ }
       const excerpt = String(item.content ?? "").trim().slice(0, 1200);
       if (!excerpt) return [];
+      const title = String(item.title ?? "").trim().slice(0, 500) || "Результат поиска";
       const publishedAt = item.published_date && !Number.isNaN(Date.parse(item.published_date))
         ? new Date(item.published_date).toISOString()
         : null;
@@ -186,11 +187,11 @@ Deno.serve(async (req: Request) => {
         evidence_type: researchType,
         entity_type: ["market", "supplier", "product", "competitor"].includes(researchType) ? researchType : "other",
         source_url: sourceUrl.slice(0, 2000),
-        source_title: String(item.title ?? "").slice(0, 500) || null,
+        source_title: title,
         source_publisher: publisher,
         published_at: publishedAt,
         retrieved_at: retrievedAt,
-        claim: String(item.title ?? "Результат поиска").slice(0, 500),
+        claim: title,
         excerpt,
         verification_status: "unverified",
         metadata: { provider: "tavily", target_market: "RU", country_bias: "russia", market_scope: "Russian platforms and counterparties only", score: typeof item.score === "number" ? item.score : null },
