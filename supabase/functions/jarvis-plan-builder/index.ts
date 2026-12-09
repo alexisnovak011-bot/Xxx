@@ -19,7 +19,8 @@ async function rest(path: string, token: string, method = "GET", body?: unknown,
   };
   if (prefer) headers.Prefer = prefer;
   const response = await fetch(SUPABASE_URL + "/rest/v1/" + path, {
-    method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(12000)
   });
   const text = await response.text();
   if (!response.ok) throw new Error("Supabase " + response.status + ": " + text.slice(0,800));
@@ -34,7 +35,8 @@ Deno.serve(async (req: Request) => {
     const token = authorization.replace(/^Bearer\s+/i,"").trim();
     if (!token || token === authorization) return json({ error: "Требуется вход в аккаунт." },401);
     const auth = await fetch(SUPABASE_URL + "/auth/v1/user", {
-      headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + token }
+      headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + token },
+      signal: AbortSignal.timeout(10000)
     });
     if (!auth.ok) return json({ error: "Сессия недействительна. Войди снова." },401);
     const user = await auth.json();
@@ -149,7 +151,8 @@ Deno.serve(async (req: Request) => {
           {role:"user",content:prompt}
         ],
         max_tokens:7000,temperature:0.2,stream:false
-      })
+      }),
+      signal: AbortSignal.timeout(45000)
     });
     const aiText = await aiResponse.text();
     if (!aiResponse.ok) throw new Error("Yandex API " + aiResponse.status + ": " + aiText.slice(0,800));
@@ -230,6 +233,7 @@ Deno.serve(async (req: Request) => {
 
   } catch (error) {
     console.error("JARVIS_PLAN_BUILDER_ERROR",error);
+    if (error instanceof DOMException && error.name === "TimeoutError") return json({ error:"upstream_timeout", message:"Один из сервисов не ответил вовремя. Черновик не считается сохранённым — проверь его наличие перед повторной отправкой." },504);
     return json({ error:"Не удалось сформировать план.", details:error instanceof Error ? error.message : String(error) },500);
   }
 });
