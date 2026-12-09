@@ -62,5 +62,5 @@ test("integrated Calendar authentication and provider calls are time-bounded", a
   const source = await sourceAt(integratedPath);
   assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
   assert.match(source, /calendar\/v3\/calendars\/primary\/events[\s\S]*?AbortSignal\.timeout\(20000\)/);
-  assert.match(source, /error\.name==="TimeoutError"[\s\S]*?upstream_timeout/);
+  assert.match(source, /e.name==="TimeoutError"[\s\S]*?upstream_timeout/);
 });
