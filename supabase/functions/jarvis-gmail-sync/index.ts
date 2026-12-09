@@ -43,7 +43,7 @@ async function getAccessToken(integration:any,userId:string,workspaceId:string,c
   return await database().begin(async(tx:any)=>{
     // Lock membership first, matching the Gmail OAuth callback and sync persistence lock order.
     const membership=await tx.unsafe(
-      "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid for share",
+      "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid and role in ('owner','admin','member') for share",
       [userId,workspaceId]
     );
     if(!membership.length)throw new Error("workspace_access_revoked");
@@ -153,7 +153,7 @@ async function sync(req: Request, body: any) {
   const workspaceId = String(body?.workspace_id ?? "");
   if (!workspaceId) return json({ error: "workspace_id_required" }, 400);
   const membership = await database().unsafe(
-    "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid limit 1",
+    "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid and role in ('owner','admin','member') limit 1",
     [user.id, workspaceId],
   );
   if (!membership.length) return json({ error: "workspace_access_denied" }, 403);
@@ -219,7 +219,7 @@ async function sync(req: Request, body: any) {
     await sql.begin(async (tx: any) => {
       // Hold membership stable through persistence; revocation before this point aborts the sync transaction.
       const currentMembership = await tx.unsafe(
-        "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid for share",
+        "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid and role in ('owner','admin','member') for share",
         [user.id, workspaceId],
       );
       if (!currentMembership.length) throw new Error("workspace_access_revoked");
