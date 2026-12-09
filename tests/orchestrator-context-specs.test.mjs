@@ -42,3 +42,8 @@ test("context keys and table names are unique", () => {
   assert.equal(new Set(keys).size, keys.length);
   assert.equal(new Set(tables).size, tables.length);
 });
+
+test("orchestrator internal and admin requests are time-bounded", () => {
+  assert.match(source, /rest\/v1\/\$\{path\}[\s\S]*?AbortSignal\.timeout\(12000\)/);
+  assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+});
