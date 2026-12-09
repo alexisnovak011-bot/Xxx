@@ -78,10 +78,17 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
 
     await db.unsafe(`
       CREATE SCHEMA auth;
+      CREATE SCHEMA private;
       CREATE FUNCTION auth.uid() RETURNS uuid
       LANGUAGE sql STABLE
-      AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+      AS $ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
 
+      CREATE TABLE public.business_workspace_members (
+        workspace_id uuid NOT NULL,
+        user_id uuid NOT NULL,
+        role text NOT NULL CHECK (role IN ('owner','admin','member','viewer')),
+        PRIMARY KEY (workspace_id,user_id)
+      );
       CREATE TABLE public.business_projects (
         id uuid PRIMARY KEY,
         user_id uuid NOT NULL,
@@ -115,14 +122,17 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
         status text NOT NULL DEFAULT 'completed',
         created_at timestamptz NOT NULL DEFAULT now()
       );
+      ALTER TABLE public.business_workspace_members ENABLE ROW LEVEL SECURITY;
       ALTER TABLE public.business_projects ENABLE ROW LEVEL SECURITY;
       ALTER TABLE public.business_plans ENABLE ROW LEVEL SECURITY;
       ALTER TABLE public.action_logs ENABLE ROW LEVEL SECURITY;
+      CREATE POLICY members_self_select ON public.business_workspace_members FOR SELECT TO authenticated USING (user_id=auth.uid());
       CREATE POLICY projects_owner ON public.business_projects FOR SELECT TO authenticated USING (user_id=auth.uid());
       CREATE POLICY plans_owner ON public.business_plans FOR ALL TO authenticated USING (user_id=auth.uid()) WITH CHECK (user_id=auth.uid());
       CREATE POLICY logs_owner ON public.action_logs FOR ALL TO authenticated USING (user_id=auth.uid()) WITH CHECK (user_id=auth.uid());
-      GRANT USAGE ON SCHEMA public, auth TO authenticated;
+      GRANT USAGE ON SCHEMA public, auth, private TO authenticated;
       GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
+      GRANT SELECT ON public.business_workspace_members TO authenticated;
       GRANT SELECT, INSERT, UPDATE ON public.business_projects, public.business_plans, public.action_logs TO authenticated;
     `);
 
@@ -130,6 +140,7 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
     const userId = randomUUID(), workspaceId = randomUUID(), projectId = randomUUID();
     // Seed the project as the database owner before switching to the RLS-limited role.
     await db.unsafe("INSERT INTO public.business_projects(id,user_id,workspace_id) VALUES($1::uuid,$2::uuid,$3::uuid)", [projectId,userId,workspaceId]);
+    await db.unsafe("INSERT INTO public.business_workspace_members(workspace_id,user_id,role) VALUES($1::uuid,$2::uuid,'owner')", [workspaceId,userId]);
     await db.unsafe("SET ROLE authenticated");
     await db.unsafe("SELECT set_config('request.jwt.claim.sub',$1,false)", [userId]);
 
@@ -143,6 +154,8 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
       description:"Generated test draft", input_data:{}, result_data:{task_count:1}
     };
     const key = randomUUID();
+    const membershipPrivileges = await db.unsafe("SELECT has_table_privilege(current_user,'public.business_workspace_members','UPDATE') AS can_update");
+    assert.equal(membershipPrivileges[0].can_update,false);
     const invoke = async (p=plan,a=action,k=key) => {
       const rows = await db.unsafe(
         "SELECT public.jarvis_create_business_plan_draft_atomic($1::jsonb,$2::jsonb,$3::uuid) AS result",
