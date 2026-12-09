@@ -105,7 +105,7 @@ Deno.serve(async (req: Request) => {
     if (!workspaceId) return json({ error: "workspace_id_required" }, 400);
     const sql = database();
     const membership = await sql.unsafe(
-      "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid limit 1",
+      "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid and role in ('owner','admin','member') limit 1",
       [userId, workspaceId],
     );
     if (!membership.length) return json({ error: "workspace_access_denied" }, 403);
@@ -128,7 +128,7 @@ Deno.serve(async (req: Request) => {
     let saved = 0;
     await sql.begin(async (tx: any) => {
       const currentMembership = await tx.unsafe(
-        "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid limit 1 for share",
+        "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid and role in ('owner','admin','member') limit 1 for share",
         [userId, workspaceId],
       );
       if (!currentMembership.length) throw new Error("workspace_access_revoked");
