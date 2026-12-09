@@ -30,7 +30,7 @@ async function authenticate(req: Request) {
     try { const parsed = JSON.parse(keySet); key = parsed.default ?? Object.values(parsed)[0] ?? key; } catch { /* fallback */ }
   }
   if (!key) throw new Error("supabase_auth_configuration_missing");
-  const response = await fetch(SUPABASE_URL + "/auth/v1/user", { headers: { apikey: String(key), Authorization: auth } });
+  const response = await fetch(SUPABASE_URL + "/auth/v1/user", { headers: { apikey: String(key), Authorization: auth }, signal: AbortSignal.timeout(10000) });
   if (!response.ok) return null;
   const user = await response.json();
   return user?.id ? String(user.id) : null;
@@ -84,6 +84,7 @@ confidence (число от 0 до 1).
       temperature: 0.1,
       stream: false,
     }),
+    signal: AbortSignal.timeout(20000),
   });
   const raw = await response.text();
   if (!response.ok) throw new Error("yandex_api_" + response.status + ": " + raw.slice(0, 600));
@@ -172,6 +173,7 @@ Deno.serve(async (req: Request) => {
     if (message === "yandex_ai_not_configured") return json({ error: message }, 503);
     if (message === "workspace_access_revoked") return json({ error: "workspace_access_denied" }, 403);
     if (message === "gmail_integration_unavailable") return json({ error: "gmail_not_connected" }, 409);
+    if (error instanceof DOMException && error.name === "TimeoutError") return json({ error: "upstream_timeout", message: "Сервис анализа не ответил вовремя. Повтори попытку позже." }, 504);
     return json({ error: "analysis_failed", message: message.slice(0, 500) }, 500);
   }
 });
