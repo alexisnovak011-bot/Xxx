@@ -6,6 +6,36 @@ ALTER TABLE public.business_plans
 CREATE UNIQUE INDEX IF NOT EXISTS business_plans_idempotency_key_uidx
   ON public.business_plans(user_id, workspace_id, project_id, idempotency_key);
 
+-- SECURITY INVOKER cannot take a row lock on the membership table because authenticated
+-- intentionally has no UPDATE privilege. This narrowly scoped definer helper locks only
+-- the caller's own write-capable membership and returns no membership data.
+CREATE OR REPLACE FUNCTION private.jarvis_lock_workspace_write_membership(
+  p_workspace_id uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+BEGIN
+  IF auth.uid() IS NULL OR p_workspace_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  PERFORM 1
+  FROM public.business_workspace_members m
+  WHERE m.user_id = auth.uid()
+    AND m.workspace_id = p_workspace_id
+    AND m.role IN ('owner','admin','member')
+  FOR SHARE;
+
+  RETURN FOUND;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION private.jarvis_lock_workspace_write_membership(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.jarvis_lock_workspace_write_membership(uuid) TO authenticated;
+
 DROP FUNCTION IF EXISTS public.jarvis_create_business_plan_draft_atomic(jsonb, jsonb);
 
 CREATE OR REPLACE FUNCTION public.jarvis_create_business_plan_draft_atomic(
@@ -44,6 +74,10 @@ BEGIN
      OR nullif(p_action_log->>'user_id', '')::uuid IS DISTINCT FROM auth.uid()
      OR nullif(p_action_log->>'workspace_id', '')::uuid IS DISTINCT FROM v_workspace_id THEN
     RAISE EXCEPTION 'payload_identity_mismatch' USING ERRCODE='42501';
+  END IF;
+
+  IF NOT private.jarvis_lock_workspace_write_membership(v_workspace_id) THEN
+    RAISE EXCEPTION 'workspace_access_denied' USING ERRCODE='42501';
   END IF;
 
   IF v_workspace_id IS NULL OR v_project_id IS NULL
