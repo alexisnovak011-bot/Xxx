@@ -44,3 +44,9 @@ test("evidence excerpts respect the live 1200-character database limit", () => {
   assert.match(source, /excerpt,/);
   assert.doesNotMatch(source, /slice\(0, 4000\)/);
 });
+
+test("empty provider titles fall back to a non-empty database-valid claim", () => {
+  assert.match(source, /const title = String\(item\.title \?\? ""\)\.trim\(\)\.slice\(0, 500\) \|\| "Результат поиска"/);
+  assert.match(source, /source_title: title/);
+  assert.match(source, /claim: title/);
+});
