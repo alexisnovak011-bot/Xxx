@@ -136,7 +136,18 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
       GRANT SELECT, INSERT, UPDATE ON public.business_projects, public.business_plans, public.action_logs TO authenticated;
     `);
 
-    await db.unsafe(migration);
+    try {
+      await db.unsafe(migration);
+    } catch (error) {
+      console.error("PLAN_BUILDER_MIGRATION_SQL_ERROR", {
+        message: error.message,
+        position: error.position,
+        detail: error.detail,
+        hint: error.hint,
+        where: error.where,
+      });
+      throw error;
+    }
     const userId = randomUUID(), workspaceId = randomUUID(), projectId = randomUUID();
     // Seed the project as the database owner before switching to the RLS-limited role.
     await db.unsafe("INSERT INTO public.business_projects(id,user_id,workspace_id) VALUES($1::uuid,$2::uuid,$3::uuid)", [projectId,userId,workspaceId]);
