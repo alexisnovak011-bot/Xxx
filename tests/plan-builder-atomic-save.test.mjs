@@ -237,6 +237,15 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
     await assert.rejects(() => invoke(plan,{...action,description:"force rollback"},failingKey));
     const rolledBack = await db.unsafe("SELECT count(*)::int AS count FROM public.business_plans WHERE idempotency_key=$1::uuid",[failingKey]);
     assert.equal(rolledBack[0].count,0);
+  } catch (error) {
+    console.error("PLAN_BUILDER_TEST_DATABASE_ERROR", {
+      message: error.message,
+      position: error.position,
+      detail: error.detail,
+      hint: error.hint,
+      where: error.where,
+    });
+    throw error;
   } finally {
     if (db) await db.end({ timeout: 5 });
     await admin.unsafe('DROP DATABASE IF EXISTS "' + dbName + '" WITH (FORCE)').catch(()=>{});
