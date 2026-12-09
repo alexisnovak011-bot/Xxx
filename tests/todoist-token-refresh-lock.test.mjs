@@ -42,3 +42,8 @@ test("transient refresh failures are not mislabeled as revoked credentials", () 
   assert.match(source, /todoist_token_refresh_failed[\s\S]*?\},502\)/);
   assert.match(source, /if\(!token\)return out\(\{connected:false,needs_reauth:true,reason:\"todoist_reauth_required\"\},409\)/);
 });
+
+test("Todoist authentication, OAuth and data requests are time-bounded", () => {
+  assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+  assert.ok((source.match(/AbortSignal\.timeout\(15000\)/g) ?? []).length >= 5);
+});
