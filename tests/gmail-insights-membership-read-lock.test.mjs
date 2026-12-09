@@ -8,3 +8,7 @@ test("membership revocation returns 403",()=>{assert.ok(source.includes('message
 test("disconnected Gmail integration returns 409",()=>{assert.ok(source.includes('message==="gmail_not_connected"'));assert.ok(source.includes('json({error:"gmail_not_connected"},409)'));});
 test("read-only endpoint remains GET and does not write",()=>{assert.ok(source.includes('"Access-Control-Allow-Methods":"GET, OPTIONS"'));assert.ok(source.includes('if(req.method!=="GET")'));assert.doesNotMatch(source,/\b(insert into|update\s+private\.|delete from)\b/i);});
 test("response remains read-only and returns analytics",()=>{assert.ok(source.includes("Аналитика получена. Данные почты не изменялись."));assert.ok(source.includes("stats:stats[0]??{}"));assert.ok(source.includes("items:rows"));});
+
+test("Gmail insights authentication request has a bounded timeout", () => {
+  assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+});
