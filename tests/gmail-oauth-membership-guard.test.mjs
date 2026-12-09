@@ -44,7 +44,9 @@ test("Gmail OAuth status requires current workspace membership and permits viewe
 test("Gmail OAuth disconnect checks write membership before touching integration secrets", () => {
   assert.ok(disconnect.includes("database().begin(async (tx: any) =>"));
   assert.ok(disconnect.indexOf("business_workspace_members") < disconnect.indexOf("select refresh_token_secret_id"));
-  assert.ok(disconnect.indexOf("workspace_access_denied") < disconnect.indexOf("removeVaultSecret"));
+  const deny = disconnect.indexOf("if (!membership.length) return false;");
+  const integrationRead = disconnect.indexOf("select refresh_token_secret_id");
+  assert.ok(deny >= 0 && integrationRead > deny);
   assert.match(disconnect, /if \(!allowed\) return json\(\{ error: "workspace_access_denied" \}, 403\)/);
 });
 
