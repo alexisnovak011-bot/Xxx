@@ -178,7 +178,7 @@ Deno.serve(async (req: Request) => {
     );
     const totalAnalyzed = Number((await sql.unsafe("select count(*)::int as n from private.gmail_message_analysis where integration_id=$1::uuid",[String(integration.id)]))[0].n);
     const pendingRows = await sql.unsafe("select count(*)::int as n from private.gmail_messages m left join private.gmail_message_analysis a on a.integration_id=m.integration_id and a.gmail_message_id=m.gmail_message_id where m.integration_id=$1::uuid and a.id is null",[String(integration.id)]);
-    return json({ ok: true, account: String(integration.account_email), analyzed: saved, total_analyzed: totalAnalyzed, pending: Number(pendingRows[0]?.n ?? 0), categories: counts, message: "Пакет проанализирован и сохранён." });
+    return json({ ok: true, account: String(integration.account_email), analyzed: saved, total_analyzed: totalAnalyzed, pending: Number(pendingRows[0]?.n ?? 0), categories: counts, message: saved ? "Пакет проанализирован и сохранён." : Number(pendingRows[0]?.n ?? 0) > 0 ? "Письма сейчас обрабатываются другим процессом. Повтори позже." : "Все доступные письма уже проанализированы." });
   } catch (error) {
     const message = error instanceof Error ? error.message : "internal_error";
     console.error("gmail-intelligence-error", message);
