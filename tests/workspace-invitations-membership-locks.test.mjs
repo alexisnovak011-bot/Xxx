@@ -58,4 +58,5 @@ test("read-only list remains a non-mutating path", () => {
 
 test("workspace invitation authentication request has a bounded timeout", () => {
   assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+  assert.match(source, /error\.name === "TimeoutError"[\s\S]*?upstream_timeout[\s\S]*?504/);
 });
