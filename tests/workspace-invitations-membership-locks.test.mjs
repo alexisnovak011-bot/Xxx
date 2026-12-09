@@ -55,3 +55,7 @@ test("read-only list remains a non-mutating path", () => {
   assert.match(block, /select m\.user_id/);
   assert.doesNotMatch(block, /insert into|update |delete from/i);
 });
+
+test("workspace invitation authentication request has a bounded timeout", () => {
+  assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+});
