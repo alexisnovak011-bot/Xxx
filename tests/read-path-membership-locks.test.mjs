@@ -40,13 +40,19 @@ test("Calendar token refresh locks membership before the integration row and sco
   assert.match(fn, /workspace_id=\$6::uuid/);
 });
 
-test("Calendar holds a membership lock while the read-only Google API request is in flight", () => {
-  const start = calendar.indexOf("const providerResult=await sql().begin");
-  const end = calendar.indexOf("const d=providerResult.data", start);
-  const block = calendar.slice(start, end);
-  assert.match(block, /business_workspace_members[\s\S]*?for share/);
-  assert.match(block, /fetch\("https:\/\/www\.googleapis\.com\/calendar/);
-  assert.ok(block.indexOf("for share") < block.indexOf("fetch("));
+test("Calendar brackets provider reads with membership checks without holding database locks during network I/O", () => {
+  const preflightStart = calendar.indexOf("// Preflight authorization immediately before the provider request.");
+  const fetchIndex = calendar.indexOf('const response=await fetch("https://www.googleapis.com/calendar', preflightStart);
+  const postflightStart = calendar.indexOf("await sql().begin(async(tx:any)=>{", fetchIndex);
+  const providerResultIndex = calendar.indexOf("const providerResult={ok:response.ok", postflightStart);
+  const preflight = calendar.slice(preflightStart, fetchIndex);
+  const postflight = calendar.slice(postflightStart, providerResultIndex);
+  assert.ok(preflightStart >= 0 && fetchIndex > preflightStart && postflightStart > fetchIndex && providerResultIndex > postflightStart);
+  assert.match(preflight, /business_workspace_members[\s\S]*?for share/);
+  assert.match(preflight, /private\.gmail_integrations[\s\S]*?for share/);
+  assert.match(postflight, /business_workspace_members[\s\S]*?for share/);
+  assert.match(postflight, /private\.gmail_integrations[\s\S]*?for share/);
+  assert.match(calendar, /calendar\/v3\/calendars\/primary\/events[\s\S]*?AbortSignal\.timeout\(20000\)/);
 });
 
 test("Gmail candidate list rechecks and locks membership inside the same read transaction", () => {
