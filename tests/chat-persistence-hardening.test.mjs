@@ -49,3 +49,11 @@ test("send flow locks early, handles auth and persistence failures, and restores
   assert.match(fn, /userSaved&&assistantSaved/);
   assert.match(fn, /finally\{sendButton\.disabled=false\}/);
 });
+
+test("Business Jarvis brain bounds Supabase, auth and AI provider requests", async () => {
+  const brain = await readFile(new URL("../supabase/functions/jarvis-brain/index.ts", import.meta.url), "utf8");
+  assert.match(brain, /rest\/v1\/\$\{path\}[\s\S]*?AbortSignal\.timeout\(12000\)/);
+  assert.match(brain, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+  assert.match(brain, /YANDEX_URL[\s\S]*?AbortSignal\.timeout\(45000\)/);
+  assert.match(brain, /gmailUrl\.toString\(\)[\s\S]*?AbortSignal\.timeout\(12000\)/);
+});
