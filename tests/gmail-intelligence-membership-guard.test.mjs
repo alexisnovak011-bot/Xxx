@@ -50,3 +50,9 @@ test("Gmail intelligence requires a write-capable workspace role before reading 
   assert.match(transaction, /select 1 from public\.business_workspace_members where user_id=\$1::uuid and workspace_id=\$2::uuid and role in \('owner','admin','member'\) limit 1 for share/);
   assert.doesNotMatch(source, /business_workspace_members where user_id=\$1::uuid and workspace_id=\$2::uuid limit 1/);
 });
+
+test("Gmail AI and authentication requests have bounded timeouts", () => {
+  assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+  assert.match(source, /YANDEX_URL[\s\S]*?AbortSignal\.timeout\(20000\)/);
+  assert.match(source, /error\.name === "TimeoutError"[\s\S]*?upstream_timeout/);
+});
