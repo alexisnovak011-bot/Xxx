@@ -36,11 +36,11 @@ test("unavailable Gmail integration maps to HTTP 409", () => {
 });
 
 test("AI analysis runs exactly once while the membership lock is held", () => {
-  const analysis = transaction.indexOf("const items = await analyzeBatch(rows)");
+  const analysis = transaction.indexOf("const items = await analyzeBatch(batchRows)");
   const insert = transaction.indexOf("insert into private.gmail_message_analysis");
   assert.ok(analysis > transaction.indexOf("workspace_access_revoked"));
   assert.ok(analysis < insert);
-  assert.equal(source.split("await analyzeBatch(rows)").length - 1, 1);
+  assert.equal(source.split("await analyzeBatch(batchRows)").length - 1, 1);
 });
 
 test("Gmail intelligence requires a write-capable workspace role before reading or writing", () => {
@@ -55,4 +55,15 @@ test("Gmail AI and authentication requests have bounded timeouts", () => {
   assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
   assert.match(source, /YANDEX_URL[\s\S]*?AbortSignal\.timeout\(20000\)/);
   assert.match(source, /error\.name === "TimeoutError"[\s\S]*?upstream_timeout/);
+});
+
+test("concurrent Gmail analysis requests serialize per integration and re-read pending rows", () => {
+  const lock = transaction.indexOf("pg_advisory_xact_lock");
+  const pending = transaction.indexOf("const batchRows = await tx.unsafe");
+  const analysis = transaction.indexOf("analyzeBatch(batchRows)");
+  assert.ok(lock > transaction.indexOf("gmail_integration_unavailable"));
+  assert.ok(pending > lock);
+  assert.match(transaction, /limit 3 for update of m skip locked/i);
+  assert.ok(analysis > pending);
+  assert.match(source, /Письма сейчас обрабатываются другим процессом/);
 });
