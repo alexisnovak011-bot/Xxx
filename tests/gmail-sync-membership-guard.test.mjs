@@ -7,7 +7,7 @@ const sync = source.slice(source.indexOf("async function sync("), source.indexOf
 const persistence = sync.slice(sync.indexOf("try {\n    await sql.begin"), sync.indexOf("return json({ ok: true"));
 
 test("sync rechecks membership inside the persistence transaction", () => {
-  assert.match(persistence, /from public\.business_workspace_members where user_id=\$1::uuid and workspace_id=\$2::uuid for share/);
+  assert.match(persistence, /from public\.business_workspace_members where user_id=\$1::uuid and workspace_id=\$2::uuid and role in \('owner','admin','member'\) for share/);
   assert.match(persistence, /if \(!currentMembership\.length\) throw new Error\("workspace_access_revoked"\)/);
 });
 
@@ -41,4 +41,10 @@ test("cached access tokens cannot bypass the locked workspace-membership check",
   assert.ok(helper.indexOf("business_workspace_members") < helper.indexOf("currentRow.access_token_secret_id"));
   assert.doesNotMatch(helper, /integration\.access_token_secret_id/);
   assert.doesNotMatch(source, /secretById\(/);
+});
+
+test("viewer cannot trigger Gmail sync or token refresh", () => {
+  const roleGuard = /role in \('owner','admin','member'\)/g;
+  assert.equal([...source.matchAll(roleGuard)].length, 3);
+  assert.doesNotMatch(source, /business_workspace_members where user_id=\$1::uuid and workspace_id=\$2::uuid for share/);
 });
