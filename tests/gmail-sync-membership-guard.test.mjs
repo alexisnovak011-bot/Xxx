@@ -48,3 +48,9 @@ test("viewer cannot trigger Gmail sync or token refresh", () => {
   assert.equal([...source.matchAll(roleGuard)].length, 3);
   assert.doesNotMatch(source, /business_workspace_members where user_id=\$1::uuid and workspace_id=\$2::uuid for share/);
 });
+
+test("Gmail sync provider and authentication requests have bounded timeouts", () => {
+  assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+  assert.equal((source.match(/AbortSignal\.timeout\(15000\)/g) ?? []).length, 3);
+  assert.match(source, /error\.name === "TimeoutError"[\s\S]*?upstream_timeout/);
+});
