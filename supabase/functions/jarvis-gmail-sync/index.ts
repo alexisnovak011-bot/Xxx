@@ -186,7 +186,25 @@ async function sync(req: Request, body: any) {
     signal: AbortSignal.timeout(15000),
   });
   if (listResponse.status === 401) {
-    await sql.unsafe("update private.gmail_integrations set status='needs_reauth', last_error='gmail_api_unauthorized', updated_at=now() where id=$1::uuid and access_token_secret_id=$2::uuid", [String(integration.id),String(integration.access_token_secret_id)]);
+    try {
+      await sql.begin(async (tx: any) => {
+        const currentMembership = await tx.unsafe(
+          "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid and role in ('owner','admin','member') for share",
+          [user.id, workspaceId],
+        );
+        if (!currentMembership.length) throw new Error("workspace_access_revoked");
+        await tx.unsafe(
+          "update private.gmail_integrations set status='needs_reauth', last_error='gmail_api_unauthorized', updated_at=now() " +
+          "where id=$1::uuid and user_id=$2::uuid and workspace_id=$3::uuid and provider='google' and status='connected' and access_token_secret_id=$4::uuid",
+          [String(integration.id), user.id, workspaceId, String(integration.access_token_secret_id)],
+        );
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === "workspace_access_revoked") {
+        return json({ error: "workspace_access_denied" }, 403);
+      }
+      throw error;
+    }
     return json({ error: "gmail_reauthorization_required" }, 409);
   }
   const listData = await listResponse.json();
