@@ -264,6 +264,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "unknown_action" }, 400);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
+    if (e instanceof DOMException && e.name === "TimeoutError") return json({ error: "upstream_timeout" }, 504);
     const statuses: Record<string, number> = {
       workspace_admin_required: 403,
       invitation_rate_limited: 429,
