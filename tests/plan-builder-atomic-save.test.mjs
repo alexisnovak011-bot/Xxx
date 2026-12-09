@@ -212,3 +212,10 @@ test("downloadable ZIP embeds the current static UI and accurate Render hosting 
   assert.match(readme, /https:\/\/business-jarvis-dc4l\.onrender\.com/);
   assert.doesNotMatch(readme, /Платформа хостинга пока не подключена/);
 });
+
+test("plan builder bounds Supabase, authentication and AI provider requests", () => {
+  assert.match(source, /rest\/v1\/\" \+ path[\s\S]*?AbortSignal\.timeout\(12000\)/);
+  assert.match(source, /auth\/v1\/user[\s\S]*?AbortSignal\.timeout\(10000\)/);
+  assert.match(source, /ai\.api\.cloud\.yandex\.net\/v1\/chat\/completions[\s\S]*?AbortSignal\.timeout\(45000\)/);
+  assert.match(source, /error\.name === "TimeoutError"[\s\S]*?upstream_timeout/);
+});
