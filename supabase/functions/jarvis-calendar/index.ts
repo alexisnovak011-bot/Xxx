@@ -13,7 +13,7 @@ function sanitizeProviderMessage(value:unknown){
   .slice(0,500);
 }
 function key(){const v=Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");if(v){try{const p=JSON.parse(v);if(p.default)return p.default;const x=Object.values(p)[0];if(typeof x==="string")return x;}catch{}}return Deno.env.get("SUPABASE_ANON_KEY")??"";}
-async function user(req:Request){const h=req.headers.get("Authorization")??"";if(!h.startsWith("Bearer "))return null;const k=key();if(!k)throw Error("auth_key_missing");const r=await fetch(U+"/auth/v1/user",{headers:{apikey:k,Authorization:h}});if(!r.ok)return null;const d=await r.json();return d?.id?String(d.id):null;}
+async function user(req:Request){const h=req.headers.get("Authorization")??"";if(!h.startsWith("Bearer "))return null;const k=key();if(!k)throw Error("auth_key_missing");const r=await fetch(U+"/auth/v1/user",{headers:{apikey:k,Authorization:h},signal:AbortSignal.timeout(10000)});if(!r.ok)return null;const d=await r.json();return d?.id?String(d.id):null;}
 async function secret(id:string){const r=await sql().unsafe("select decrypted_secret from vault.decrypted_secrets where id=$1::uuid",[id]);return r[0]?.decrypted_secret?String(r[0].decrypted_secret):null;}
 async function accessToken(i:any,userId:string,workspaceId:string):Promise<string|null>{
  const clientId=Deno.env.get("GOOGLE_CLIENT_ID"),clientSecret=Deno.env.get("GOOGLE_CLIENT_SECRET");
@@ -118,4 +118,4 @@ async function run(req:Request){
  return out({connected:true,account_email:i.account_email,read_only:true,events});
 }
 
-Deno.serve(async(req:Request)=>{if(req.method==="OPTIONS")return new Response("ok",{headers:cors});if(req.method!=="POST")return out({error:"method_not_allowed"},405);try{return await run(req);}catch(e){if(e instanceof Error&&e.message==="workspace_access_denied")return out({error:"workspace_access_denied"},403);return out({error:"internal_error",message:e instanceof Error?e.message:"internal_error"},500);}});
+Deno.serve(async(req:Request)=>{if(req.method==="OPTIONS")return new Response("ok",{headers:cors});if(req.method!=="POST")return out({error:"method_not_allowed"},405);try{return await run(req);}catch(e){if(e instanceof Error&&e.message==="workspace_access_denied")return out({error:"workspace_access_denied"},403);if(e instanceof DOMException&&e.name==="TimeoutError")return out({error:"upstream_timeout",message:"Google Calendar не ответил вовремя. Повтори попытку позже."},504);return out({error:"internal_error",message:e instanceof Error?e.message:"internal_error"},500);}});
