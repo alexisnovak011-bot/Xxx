@@ -79,7 +79,7 @@ async function start(req: Request, body: any) {
   const workspaceId = String(body?.workspace_id ?? "");
   if (!workspaceId) return json({ error: "workspace_id_required" }, 400);
   const membership = await database().unsafe(
-    "select workspace_id from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid limit 1",
+    "select workspace_id from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid and role in ('owner','admin','member') limit 1",
     [user.id, workspaceId],
   );
   if (!membership.length) return json({ error: "workspace_access_denied" }, 403);
@@ -147,7 +147,7 @@ async function callback(req: Request) {
     await database().begin(async (tx: any) => {
       // Re-check membership at commit time: the user may have been removed while Google consent was open.
       const membership = await tx.unsafe(
-        "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid for share",
+        "select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid and role in ('owner','admin','member') for share",
         [consumed.userId, consumed.workspaceId],
       );
       if (!membership.length) throw new Error("workspace_access_revoked");
