@@ -169,6 +169,37 @@ test("migration executes on PostgreSQL 16 with RLS, idempotency and rollback sem
     assert.equal(first.plan.status,"draft");
     assert.equal(first.plan.draft_tasks.length,1);
 
+    // The SECURITY DEFINER helper must hold the caller's membership row lock
+    // through the surrounding transaction without granting UPDATE to authenticated.
+    const observer = postgres(process.env.TEST_DATABASE_URL, { database: dbName, max: 1 });
+    let releaseMembershipLock;
+    let signalMembershipLocked;
+    const membershipLocked = new Promise(resolve => { signalMembershipLocked = resolve; });
+    const waitForRelease = new Promise(resolve => { releaseMembershipLock = resolve; });
+    const lockHolder = db.begin(async tx => {
+      const result = await tx.unsafe(
+        "SELECT private.jarvis_lock_workspace_write_membership($1::uuid) AS locked",
+        [workspaceId],
+      );
+      assert.equal(result[0].locked,true);
+      signalMembershipLocked();
+      await waitForRelease;
+    });
+    await membershipLocked;
+    try {
+      await assert.rejects(
+        () => observer.unsafe(
+          "SELECT 1 FROM public.business_workspace_members WHERE workspace_id=$1::uuid AND user_id=$2::uuid FOR UPDATE NOWAIT",
+          [workspaceId,userId],
+        ),
+        error => error.code === "55P03",
+      );
+    } finally {
+      releaseMembershipLock();
+      await lockHolder;
+      await observer.end({ timeout: 5 });
+    }
+
     const retryPlan = {...plan,name:"Changed payload must not overwrite committed draft",draft_tasks:[{title:"Different"}]};
     const retry = await invoke(retryPlan,{...action,description:"Retry must not duplicate audit"},key);
     assert.equal(retry.was_existing,true);
