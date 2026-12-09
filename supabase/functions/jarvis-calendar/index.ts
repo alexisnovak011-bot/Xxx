@@ -97,15 +97,24 @@ async function run(req:Request){
  if(!token)return out({connected:false,needs_reauth:true,reason:"google_reauthorization_required"},409);
  const now=new Date();
  const p=new URLSearchParams({maxResults:"30",singleEvents:"true",orderBy:"startTime",timeMin:now.toISOString(),timeMax:new Date(now.getTime()+30*24*60*60*1000).toISOString()});
- const providerResult=await sql().begin(async(tx:any)=>{
+ // Preflight authorization immediately before the provider request.
+ await sql().begin(async(tx:any)=>{
   const membership=await tx.unsafe("select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid for share",[uid,workspaceId]);
   if(!membership.length)throw Error("workspace_access_denied");
   const current=await tx.unsafe("select 1 from private.gmail_integrations where id=$1::uuid and user_id=$2::uuid and workspace_id=$3::uuid and provider='google' and status='connected' for share",[String(i.id),uid,workspaceId]);
   if(!current.length)throw Error("google_account_not_connected");
-  const response=await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events?"+p,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(20000)});
-  const data=await response.json().catch(()=>({}));
-  return {ok:response.ok,status:response.status,data};
  });
+ // Do not hold database row locks while waiting on Google. The result is not
+ // returned until membership and integration are checked again below.
+ const response=await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events?"+p,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(20000)});
+ const data=await response.json().catch(()=>({}));
+ await sql().begin(async(tx:any)=>{
+  const membership=await tx.unsafe("select 1 from public.business_workspace_members where user_id=$1::uuid and workspace_id=$2::uuid for share",[uid,workspaceId]);
+  if(!membership.length)throw Error("workspace_access_denied");
+  const current=await tx.unsafe("select 1 from private.gmail_integrations where id=$1::uuid and user_id=$2::uuid and workspace_id=$3::uuid and provider='google' and status='connected' for share",[String(i.id),uid,workspaceId]);
+  if(!current.length)throw Error("google_account_not_connected");
+ });
+ const providerResult={ok:response.ok,status:response.status,data};
  const d=providerResult.data;
  if(!providerResult.ok){
   const googleError=d?.error??{};
