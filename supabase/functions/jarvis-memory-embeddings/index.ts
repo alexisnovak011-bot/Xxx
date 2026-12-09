@@ -40,6 +40,7 @@ async function supabaseRequest(path: string, token: string, body?: unknown) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body ?? {}),
+    signal: AbortSignal.timeout(20000),
   });
   const raw = await response.text();
   if (!response.ok) {
@@ -51,6 +52,7 @@ async function supabaseRequest(path: string, token: string, body?: unknown) {
 async function verifyUser(token: string) {
   const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw new Error("Authentication failed");
   return await response.json();
